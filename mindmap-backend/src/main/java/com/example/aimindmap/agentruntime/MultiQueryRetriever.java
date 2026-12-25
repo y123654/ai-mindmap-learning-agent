@@ -124,6 +124,9 @@ public final class MultiQueryRetriever {
 
     private final VectorSearchService vectorSearchService;
     private final AiGateway aiGateway;
+    private com.example.aimindmap.modelsettings.ModelRoutingService modelRouting;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setModelRouting(com.example.aimindmap.modelsettings.ModelRoutingService routing) { this.modelRouting = routing; }
     private final QdrantProperties qdrantProperties;
     private final RetrievalProperties properties;
 
@@ -213,7 +216,7 @@ public final class MultiQueryRetriever {
         queries.add(query.strip());
         List<String> variants;
         long startedNanos = System.nanoTime();
-        if (llmRewriteEnabled() && llmRewriteAvailable()) {
+        if (llmRewriteEnabled() && llmRewriteAvailable(userId)) {
             variants = llmRewrites(userId, query);
             if (!variants.isEmpty()) {
                 log.debug("多查询：LLM 改写成功 userId={} 改写数={} 耗时Ms={}",
@@ -262,8 +265,8 @@ public final class MultiQueryRetriever {
     }
 
     /** 改写是否可用：网关存在且已配置（未配置时直接走规则，避免浪费一次必然失败的调用）。 */
-    private boolean llmRewriteAvailable() {
-        return aiGateway != null && aiGateway.configured();
+    private boolean llmRewriteAvailable(Long userId) {
+        return aiGateway != null && (modelRouting == null ? aiGateway : modelRouting.gateway(userId, aiGateway, "query_rewrite")).configured();
     }
 
     /**
@@ -275,9 +278,9 @@ public final class MultiQueryRetriever {
         String snippet = truncate(query.strip(), REWRITE_INPUT_MAX_CHARS);
         long deadlineNanos = System.nanoTime() + REWRITE_TOTAL_BUDGET_MS * 1_000_000L;
         FutureTask<AiJsonResult<QueryRewriteResult>> paraphrase =
-                startRewrite("agent-mq-rewrite-paraphrase", PARAPHRASE_SYSTEM_PROMPT, snippet);
+                startRewrite(userId, "agent-mq-rewrite-paraphrase", PARAPHRASE_SYSTEM_PROMPT, snippet);
         FutureTask<AiJsonResult<QueryRewriteResult>> keywords =
-                startRewrite("agent-mq-rewrite-keywords", KEYWORD_SYSTEM_PROMPT, snippet);
+                startRewrite(userId, "agent-mq-rewrite-keywords", KEYWORD_SYSTEM_PROMPT, snippet);
         List<String> variants = new ArrayList<>(2);
         String first = awaitRewrite(paraphrase, deadlineNanos, "paraphrase", userId);
         if (first != null) {
@@ -290,13 +293,13 @@ public final class MultiQueryRetriever {
         return variants;
     }
 
-    private FutureTask<AiJsonResult<QueryRewriteResult>> startRewrite(String threadName,
+    private FutureTask<AiJsonResult<QueryRewriteResult>> startRewrite(Long userId, String threadName,
                                                                       String systemPrompt,
                                                                       String snippet) {
         AiJsonRequest request = new AiJsonRequest(systemPrompt, "用户问题：" + snippet,
                 true, REWRITE_MAX_OUTPUT_TOKENS, 0.3d);
         FutureTask<AiJsonResult<QueryRewriteResult>> task = new FutureTask<>(
-                () -> aiGateway.completeJsonForResult(request, QueryRewriteResult.class));
+                () -> (modelRouting == null ? aiGateway : modelRouting.gateway(userId, aiGateway, "query_rewrite")).completeJsonForResult(request, QueryRewriteResult.class));
         Thread.ofVirtual().name(threadName).start(task);
         return task;
     }

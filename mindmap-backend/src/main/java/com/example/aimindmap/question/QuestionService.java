@@ -1,5 +1,7 @@
 package com.example.aimindmap.question;
 
+import com.example.aimindmap.modelsettings.ModelRoutingService;
+
 import com.example.aimindmap.vectorindex.VectorIndexTaskService;
 import com.example.aimindmap.ai.AiGateway;
 import com.example.aimindmap.ai.AiGatewayException;
@@ -58,6 +60,10 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  */
 @Service
 public class QuestionService {
+    private ModelRoutingService modelRouting;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setModelRouting(ModelRoutingService modelRouting) { this.modelRouting = modelRouting; }
+
 
     private static final Logger log = LoggerFactory.getLogger(QuestionService.class);
 
@@ -209,11 +215,12 @@ public class QuestionService {
             AiJsonRequest aiRequest = promptService.buildRequest(
                     request.subject(), request.grade(), request.questionTypes(),
                     request.difficulty(), request.count(), graph, request.nodeIds());
+            AiGateway selectedGateway = modelRouting == null ? aiGateway : modelRouting.gateway(mindmap.getUserId(), aiGateway, "question_generation");
             AiJsonResult<AiQuestionResponse> result =
-                    aiGateway.completeJsonForResult(aiRequest, AiQuestionResponse.class);
+                    selectedGateway.completeJsonForResult(aiRequest, AiQuestionResponse.class);
             validator.validateAiResponse(result.value(), request, graph);
             List<Long> questionIds = self.saveGeneratedQuestions(
-                    jobId, job.getMindmapId(), mindmap.getUserId(), request, result.value(), aiGateway.model());
+                    jobId, job.getMindmapId(), mindmap.getUserId(), request, result.value(), selectedGateway.model());
             self.markJobCompleted(jobId, questionIds);
             return GenerationOutcome.COMPLETED;
         } catch (AiGatewayException e) {
@@ -455,11 +462,12 @@ public class QuestionService {
         AiJsonRequest aiRequest = promptService.buildRequest(
                 validRequest.subject(), validRequest.grade(), validRequest.questionTypes(),
                 validRequest.difficulty(), 1, graph, nodeIds);
+        AiGateway selectedGateway = modelRouting == null ? aiGateway : modelRouting.gateway(mindmap.getUserId(), aiGateway, "question_regeneration");
         AiJsonResult<AiQuestionResponse> result =
-                aiGateway.completeJsonForResult(aiRequest, AiQuestionResponse.class);
+                selectedGateway.completeJsonForResult(aiRequest, AiQuestionResponse.class);
         validator.validateAiResponse(result.value(), validRequest, graph);
         AiQuestion fresh = result.value().safeQuestions().get(0);
-        return self.applyRegeneratedQuestion(existing.getId(), fresh, aiGateway.model());
+        return self.applyRegeneratedQuestion(existing.getId(), fresh, selectedGateway.model());
     }
 
     @Transactional

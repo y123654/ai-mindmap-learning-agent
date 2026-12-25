@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { MindMapNode } from '../../types/mindmap'
+import { useDialogFocus } from '../../hooks/useDialogFocus'
 
 export interface NodeEditState {
   mode: 'add' | 'edit'
@@ -17,6 +18,7 @@ interface Props {
 export function NodeEditDialog({ state, busy, onConfirm, onCancel }: Props) {
   const [label, setLabel] = useState('')
   const [summary, setSummary] = useState('')
+  const dialogRef = useDialogFocus(onCancel, busy)
 
   useEffect(() => {
     if (state.mode === 'edit' && state.node) {
@@ -32,9 +34,9 @@ export function NodeEditDialog({ state, busy, onConfirm, onCancel }: Props) {
   const labelTooLong = Array.from(label.trim()).length > 20
 
   return (
-    <div className="modal-mask" onClick={onCancel}>
-      <div className="modal-card" onClick={(event) => event.stopPropagation()}>
-        <h3>{title}</h3>
+    <div className="modal-mask" onClick={() => { if (!busy) onCancel() }}>
+      <div className="modal-card" ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="node-dialog-title" tabIndex={-1} onClick={(event) => event.stopPropagation()}>
+        <h3 id="node-dialog-title">{title}</h3>
         {state.mode === 'add' && state.parent && (
           <p className="modal-hint">挂在「{state.parent.label}」下面</p>
         )}
@@ -43,6 +45,7 @@ export function NodeEditDialog({ state, busy, onConfirm, onCancel }: Props) {
           <input
             // §9.4 第 10 条：标题建议不超过 20 个中文字符，前端软提示
             maxLength={100}
+            disabled={busy}
             value={label}
             onChange={(event) => setLabel(event.target.value)}
             placeholder="请输入节点标题"
@@ -54,6 +57,7 @@ export function NodeEditDialog({ state, busy, onConfirm, onCancel }: Props) {
           <span>摘要（可空）</span>
           <textarea
             maxLength={500}
+            disabled={busy}
             rows={3}
             value={summary}
             onChange={(event) => setSummary(event.target.value)}

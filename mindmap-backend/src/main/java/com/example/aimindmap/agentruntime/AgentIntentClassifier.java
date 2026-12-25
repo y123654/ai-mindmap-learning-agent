@@ -127,6 +127,13 @@ public final class AgentIntentClassifier {
             "复杂度", "推导", "证明", "什么是", "是什么", "讲解");
 
     private final AiGateway aiGateway;
+    private com.example.aimindmap.modelsettings.ModelRoutingService modelRouting;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setModelRouting(com.example.aimindmap.modelsettings.ModelRoutingService routing) { this.modelRouting = routing; }
+    public AgentIntent classifyForUser(Long userId, String message) {
+        if (modelRouting == null || ruleIntent(message).isPresent() || properties == null || properties.getRouter() == null || !properties.getRouter().isLlmEnabled()) return classify(message);
+        return new AgentIntentClassifier(modelRouting.gateway(userId, aiGateway, "intent_classification"), properties).classify(message);
+    }
     private final AgentRuntimeProperties properties;
 
     /**

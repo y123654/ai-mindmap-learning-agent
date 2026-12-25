@@ -7,9 +7,10 @@ import type { MindMapGraph, MindMapNode, ValidatedOperation } from '../../types/
 import { layoutGraph, type LayoutResult, type MindMapFlowData } from '../../lib/elkLayout'
 import { downloadDataUrl, downloadTextFile, sanitizeFileName } from '../../lib/download'
 import { MindMapNodeView, type MindMapFlowNode } from './MindMapNodeView'
+import { buildMarkmapHtml, graphToMarkmapMarkdown } from '../../lib/markmap'
 
 const nodeTypes = { mindMap: MindMapNodeView }
-// 根节点为深度 0；导图生成/打开后默认折叠所有子节点，用户点击 + 逐层展开
+// 根节点为深度 0；打开后展示根节点及第一层分支，更深的内容按需展开。
 const COLLAPSIBLE_MIN_DEPTH = 0
 // 节点总数超过该阈值时进入紧凑模式：只显示前三级，更深的节点不参与渲染，第三级也不能再新增子节点
 const COMPACT_NODE_THRESHOLD = 100
@@ -51,8 +52,8 @@ function collectDefaultCollapsed(root: MindMapNode | null): Set<string> {
   const collapsed = new Set<string>()
   const walk = (node: MindMapNode | null) => {
     if (!node) return
-    // 有子节点的节点都进入折叠集合；实际是否显示展开按钮还会受紧凑模式最大深度限制
-    if (node.children.length > 0) {
+    // 保留根节点展开，避免用户打开一张看起来只有一个节点的导图。
+    if (node.children.length > 0 && node !== root) {
       collapsed.add(node.id)
     }
     node.children.forEach(walk)
@@ -148,64 +149,6 @@ function graphToMarkdown(root: MindMapNode | null): string {
   return `${lines.join('\n')}\n`
 }
 
-/** Markmap 用的 Markdown：根节点用 H1，其余层级用缩进列表。 */
-function graphToMarkmapMarkdown(root: MindMapNode | null): string {
-  if (!root) return ''
-  const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
-  const lines: string[] = [`# ${oneLine(root.label)}`]
-  const walk = (node: MindMapNode, depth: number) => {
-    lines.push(`${'  '.repeat(depth)}- ${oneLine(node.label)}`)
-    node.children.forEach((child) => walk(child, depth + 1))
-  }
-  root.children.forEach((child) => walk(child, 0))
-  return `${lines.join('\n')}\n`
-}
-
-const MARKMAP_CLIENT_URL =
-  'https://cdn.jsdelivr.net/npm/@markmap/page@1.1.1/dist/client.js'
-
-function escapeHtml(text: string): string {
-  return text.replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`)
-}
-
-/**
- * 生成一个可双击打开的单文件 Markmap HTML。
- * 优先把 Markmap 客户端内联，导出文件离线也能看；拉取失败时退回 CDN 引用。
- */
-async function buildMarkmapHtml(title: string, markdown: string): Promise<string> {
-  const data = JSON.stringify({ markdown, images: {}, toolbar: true }).replace(/</g, '\\u003c')
-  let clientScript = ''
-  try {
-    const response = await fetch(MARKMAP_CLIENT_URL, { mode: 'cors' })
-    if (response.ok) {
-      clientScript = await response.text()
-    }
-  } catch (error) {
-    console.warn('Markmap 客户端内联失败，导出文件将改用 CDN 引用', error)
-  }
-  const scriptTag = clientScript
-    ? `<script>${clientScript.replace(/<\/script/gi, '<\\/script')}</script>`
-    : `<script src="${MARKMAP_CLIENT_URL}"></script>`
-
-  return `<!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(title)}</title>
-<style>
-html, body { height: 100%; margin: 0; background: #f7f2eb; }
-markmap-view { display: block; height: 100%; }
-</style>
-</head>
-<body>
-<script type="application/json" id="markmap-data">${data}</script>
-${scriptTag}
-</body>
-</html>
-`
-}
-
 function CanvasInner(props: Props) {
   const {
     graph,
@@ -233,6 +176,18 @@ function CanvasInner(props: Props) {
   const [markmapExporting, setMarkmapExporting] = useState(false)
   const wrapperRef = useRef<HTMLDivElement | null>(null)
   const { fitView } = useReactFlow()
+  useEffect(() => {
+    const container = wrapperRef.current
+    if (!container || exporting) return
+    let frame = 0
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry || entry.contentRect.width === 0 || entry.contentRect.height === 0) return
+      window.cancelAnimationFrame(frame)
+      frame = window.requestAnimationFrame(() => { void fitView({ duration: 0, padding: 0.2, maxZoom: 1.1 }) })
+    })
+    observer.observe(container)
+    return () => { observer.disconnect(); window.cancelAnimationFrame(frame) }
+  }, [fitView, exporting])
 
   const callbacksRef = useRef({
     onAddChild,
@@ -575,7 +530,7 @@ function CanvasInner(props: Props) {
                 节点较多（共 {totalNodeCount} 个），为避免拥挤只显示前三级，更深的要点已自动收起
               </span>
             ) : (
-              <span className="layout-hint">导图默认折叠子节点，点节点右上角 + 可逐层展开</span>
+              <span className="layout-hint">点击节点右上角 + 展开分支，拖动画布浏览</span>
             )}
           </div>
           <ReactFlow

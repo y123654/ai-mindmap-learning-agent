@@ -1,5 +1,7 @@
 package com.example.aimindmap.assistant;
 
+import com.example.aimindmap.modelsettings.ModelRoutingService;
+
 import com.example.aimindmap.ai.AiProperties;
 import com.example.aimindmap.mqsupport.RetriableTaskException;
 import com.example.aimindmap.mqsupport.TaskType;
@@ -44,6 +46,10 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  */
 @Service
 public class SessionSummaryService {
+    private ModelRoutingService modelRouting;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setModelRouting(ModelRoutingService modelRouting) { this.modelRouting = modelRouting; }
+
 
     private static final Logger log = LoggerFactory.getLogger(SessionSummaryService.class);
 
@@ -237,7 +243,7 @@ public class SessionSummaryService {
         log.info("开始生成会话摘要 sessionId={} userId={} totalMessages={} batchSize={} incremental={}",
                 sessionId, userId, messages.size(), batch.size(),
                 session.getSummary() != null && !session.getSummary().isBlank());
-        String summary = requestSummary(session.getSummary(), batch);
+        String summary = requestSummary(userId, session.getSummary(), batch);
 
         if (summary.isBlank()) {
             log.warn("会话摘要失败：LLM 返回空内容 sessionId={} userId={}", sessionId, userId);
@@ -294,7 +300,7 @@ public class SessionSummaryService {
         sessionRepository.save(session);
     }
 
-    private String requestSummary(String previousSummary, List<AiChatMessageEntity> batch) {
+    private String requestSummary(Long userId, String previousSummary, List<AiChatMessageEntity> batch) {
         SystemMessage systemMessage = new SystemMessage("""
                 你是会话摘要助手。请根据给定的对话内容生成或更新中文会话摘要，要求：
                 1. 摘要长度控制在 800~1200 字符；
@@ -320,7 +326,8 @@ public class SessionSummaryService {
                 .temperature(aiProperties.getTemperature())
                 .maxTokens(SUMMARY_MAX_TOKENS)
                 .build();
-        ChatResponse response = chatModel.call(new Prompt(List.of(systemMessage, userMessage), options));
+        ChatModel selected = modelRouting == null ? chatModel : modelRouting.chatModel(userId, chatModel, "session_summary");
+        ChatResponse response = selected.call(new Prompt(List.of(systemMessage, userMessage), options));
         if (response == null || response.getResult() == null
                 || response.getResult().getOutput() == null) {
             return "";

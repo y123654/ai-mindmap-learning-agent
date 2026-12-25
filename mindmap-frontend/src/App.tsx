@@ -66,6 +66,9 @@ export default function App() {
   const [documentsLoading, setDocumentsLoading] = useState(false)
   const [documentsError, setDocumentsError] = useState('')
   const [homeQuestionsOpen, setHomeQuestionsOpen] = useState(false)
+  const [documentCreating, setDocumentCreating] = useState(false)
+  const [homeVisited, setHomeVisited] = useState(activeView === 'home')
+  const [reviewVisited, setReviewVisited] = useState(activeView === 'review')
   // AI 助手页原本一直挂载（切走也保留会话状态）。改成懒加载后，第一次进入才挂载：
   // 没访问过就没有状态需要保留，访问过之后仍然常驻，切换不丢消息。
   const [aiVisited, setAiVisited] = useState(activeView === 'ai-assistant')
@@ -116,6 +119,8 @@ export default function App() {
   }, [])
 
   useEffect(() => {
+    if (activeView === 'home') setHomeVisited(true)
+    if (activeView === 'review') setReviewVisited(true)
     if (activeView === 'ai-assistant') {
       setAiVisited(true)
     }
@@ -174,13 +179,21 @@ export default function App() {
   }, [refreshDocuments, currentDocumentId])
 
   const createAndOpenDocument = useCallback(async () => {
-    const document = await createDocument('未命名文档')
-    window.localStorage.setItem(DOCUMENT_ID_KEY, document.id)
-    setCurrentDocumentId(document.id)
-    setHomeQuestionsOpen(false)
-    navigateView('home')
-    await refreshDocuments()
-  }, [refreshDocuments])
+    if (documentCreating) return
+    setDocumentCreating(true)
+    try {
+      const document = await createDocument('未命名文档')
+      window.localStorage.setItem(DOCUMENT_ID_KEY, document.id)
+      setCurrentDocumentId(document.id)
+      setHomeQuestionsOpen(false)
+      navigateView('home')
+      await refreshDocuments()
+    } catch (reason) {
+      setDocumentsError(reason instanceof Error ? reason.message : '新建笔记失败，请重试')
+    } finally {
+      setDocumentCreating(false)
+    }
+  }, [documentCreating, navigateView, refreshDocuments])
 
   if (!initialized) {
     return (
@@ -205,21 +218,23 @@ export default function App() {
         user={user}
       />
 
-      {activeView === 'home' && (
-        <Suspense fallback={<ViewLoading />}>
-          <HomePage
-            key={currentDocumentId ?? 'empty-document'}
-            initialDocumentId={currentDocumentId}
-            initialShowQuestions={homeQuestionsOpen}
-            onCurrentDocumentChange={(id) => {
-              window.localStorage.setItem(DOCUMENT_ID_KEY, id)
-              setCurrentDocumentId(id)
-            }}
-            onDocumentsChanged={() => void refreshDocuments()}
-            onQuestionPanelVisibilityChange={setHomeQuestionsOpen}
-          />
-        </Suspense>
-      )}
+      <div className={activeView === 'home' ? 'home-persisted-view active' : 'home-persisted-view hidden'}>
+        {homeVisited && (
+          <Suspense fallback={<ViewLoading />}>
+            <HomePage
+              key={currentDocumentId ?? 'empty-document'}
+              initialDocumentId={currentDocumentId}
+              initialShowQuestions={homeQuestionsOpen}
+              onCurrentDocumentChange={(id) => {
+                window.localStorage.setItem(DOCUMENT_ID_KEY, id)
+                setCurrentDocumentId(id)
+              }}
+              onDocumentsChanged={refreshDocuments}
+              onQuestionPanelVisibilityChange={setHomeQuestionsOpen}
+            />
+          </Suspense>
+        )}
+      </div>
 
       {activeView === 'notes' && (
         <Suspense fallback={<ViewLoading />}>
@@ -233,7 +248,7 @@ export default function App() {
             onRenameDocument={(id, title) => renameDocumentById(id, title)}
             onDeleteDocument={(id) => deleteDocumentById(id)}
             onDeleteDocuments={(ids) => deleteDocumentsById(ids)}
-            onDocumentsChanged={() => void refreshDocuments()}
+            onDocumentsChanged={refreshDocuments}
           />
         </Suspense>
       )}
@@ -244,11 +259,13 @@ export default function App() {
         </Suspense>
       )}
 
-      {activeView === 'review' && (
-        <Suspense fallback={<ViewLoading />}>
-          <ReviewTestPage />
-        </Suspense>
-      )}
+      <div className={activeView === 'review' ? 'persisted-view active' : 'persisted-view hidden'}>
+        {reviewVisited && (
+          <Suspense fallback={<ViewLoading />}>
+            <ReviewTestPage active={activeView === 'review'} onOpenNotes={() => navigateView('notes')} />
+          </Suspense>
+        )}
+      </div>
 
       <div className={activeView === 'ai-assistant' ? 'persisted-view active' : 'persisted-view hidden'}>
         {aiVisited && (

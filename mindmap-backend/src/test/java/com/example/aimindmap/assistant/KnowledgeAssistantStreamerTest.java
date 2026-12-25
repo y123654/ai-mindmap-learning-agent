@@ -748,7 +748,7 @@ class KnowledgeAssistantStreamerTest {
 
         // 开关开：分类器判 MULTI_HOP
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify("你好")).thenReturn(AgentIntent.MULTI_HOP);
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.eq(7L), org.mockito.ArgumentMatchers.eq("你好"))).thenReturn(AgentIntent.MULTI_HOP);
         AgentRuntimeProperties enabled = new AgentRuntimeProperties();
         enabled.setEnabled(true);
         createRuntimeStreamer(citedModel, classifier, enabled,
@@ -757,7 +757,7 @@ class KnowledgeAssistantStreamerTest {
         streamer.stream(context(), wired);
 
         // 1) 意图确实写进 startRun（最终由 AgentTracingService 落到 agent_runs.intent）
-        verify(classifier).classify("你好");
+        verify(classifier).classifyForUser(7L, "你好");
         verify(tracingService).startRun(eq(7L), eq(90L), eq("deepseek-chat"), eq("你好"),
                 eq(11), eq(123), eq(AgentIntent.MULTI_HOP));
 
@@ -775,7 +775,7 @@ class KnowledgeAssistantStreamerTest {
     @Test
     void classifierFailureDegradesToNullIntentAndAnswerStillCompletes() {
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify(anyString())).thenThrow(new RuntimeException("模拟分类器故障"));
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.any(), anyString())).thenThrow(new RuntimeException("模拟分类器故障"));
         AgentRuntimeProperties enabled = new AgentRuntimeProperties();
         enabled.setEnabled(true);
         createRuntimeStreamer(greetingModel(), classifier, enabled);
@@ -830,7 +830,7 @@ class KnowledgeAssistantStreamerTest {
         // 工具已装配但模型一次都没调用 → guard.acquiredCount() == 0
         stubRunWithTool(new AgentToolCallGuard(3), "search_my_documents", "未被调用");
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify("你好")).thenReturn(AgentIntent.RETRIEVE);
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.eq(7L), org.mockito.ArgumentMatchers.eq("你好"))).thenReturn(AgentIntent.RETRIEVE);
         LearningResourceTools resourceTools = retrievalToolReturningOneEvidence();
         KnowledgeAgentService agent = mockAgentService(List.of(
                 Flux.just(chunk("第一段回答。"), usageChunk(100, 20)),
@@ -896,7 +896,7 @@ class KnowledgeAssistantStreamerTest {
     void toolCallPresentWithRetrieveDoesNotTriggerFallback() {
         stubKnowledgeRunWithToolCalls();
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify("你好")).thenReturn(AgentIntent.RETRIEVE);
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.eq(7L), org.mockito.ArgumentMatchers.eq("你好"))).thenReturn(AgentIntent.RETRIEVE);
         LearningResourceTools resourceTools = mock(LearningResourceTools.class);
         KnowledgeAgentService agent = mockAgentService(List.of(
                 Flux.just(chunk("进程是资源分配的基本单位。[E1]"))));
@@ -918,7 +918,7 @@ class KnowledgeAssistantStreamerTest {
     @Test
     void zeroToolCallChitchatWithSwitchOnDoesNotTriggerFallback() {
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify("你好")).thenReturn(AgentIntent.CHITCHAT);
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.eq(7L), org.mockito.ArgumentMatchers.eq("你好"))).thenReturn(AgentIntent.CHITCHAT);
         LearningResourceTools resourceTools = mock(LearningResourceTools.class);
         KnowledgeAgentService agent = mockAgentService(List.of(
                 Flux.just(chunk("你好，我是学习助手。"))));
@@ -949,7 +949,7 @@ class KnowledgeAssistantStreamerTest {
 
         // 开关关（默认）+ 13 参装配：分类器与补检工具一次都不该被调用
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify("你好")).thenReturn(AgentIntent.RETRIEVE);
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.eq(7L), org.mockito.ArgumentMatchers.eq("你好"))).thenReturn(AgentIntent.RETRIEVE);
         LearningResourceTools resourceTools = mock(LearningResourceTools.class);
         createFallbackStreamer(greetingModel(), classifier, new AgentRuntimeProperties(),
                 resourceTools, new EvidenceLedgerFactory());
@@ -969,7 +969,7 @@ class KnowledgeAssistantStreamerTest {
     void fallbackSecondRoundFailureKeepsFirstAnswerAndSucceedsRun() {
         stubRunWithTool(new AgentToolCallGuard(3), "search_my_documents", "未被调用");
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify("你好")).thenReturn(AgentIntent.RETRIEVE);
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.eq(7L), org.mockito.ArgumentMatchers.eq("你好"))).thenReturn(AgentIntent.RETRIEVE);
         KnowledgeAgentService agent = mockAgentService(List.of(
                 Flux.just(chunk("第一段回答。"), usageChunk(100, 20)),
                 Flux.<ChatResponse>error(new IllegalStateException("模拟第二轮失败"))));
@@ -1001,7 +1001,7 @@ class KnowledgeAssistantStreamerTest {
     void fallbackRunsAtMostOnceEvenIfStillZeroToolCalls() {
         stubRunWithTool(new AgentToolCallGuard(3), "search_my_documents", "未被调用");
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify("你好")).thenReturn(AgentIntent.RETRIEVE);
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.eq(7L), org.mockito.ArgumentMatchers.eq("你好"))).thenReturn(AgentIntent.RETRIEVE);
         KnowledgeAgentService agent = mockAgentService(List.of(
                 Flux.just(chunk("第一段回答。")),
                 Flux.just(chunk("[E1] 第二段回答。"))));
@@ -1021,7 +1021,7 @@ class KnowledgeAssistantStreamerTest {
     @Test
     void switchOnRetrieveZeroCallWithoutEvidenceIsKnowledgeIntentAndAppendsNotice() {
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify("你好")).thenReturn(AgentIntent.RETRIEVE);
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.eq(7L), org.mockito.ArgumentMatchers.eq("你好"))).thenReturn(AgentIntent.RETRIEVE);
         LearningResourceTools resourceTools = mock(LearningResourceTools.class);
         when(resourceTools.searchMyDocuments(anyString(), any(ToolContext.class)))
                 .thenReturn("未检索到相关内容（matched=false）。请明确告知用户：你的笔记中暂未找到相关内容，不要编造。");
@@ -1047,7 +1047,7 @@ class KnowledgeAssistantStreamerTest {
     @Test
     void switchOnMultiHopZeroCallIsKnowledgeIntentWithoutFallback() {
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify("你好")).thenReturn(AgentIntent.MULTI_HOP);
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.eq(7L), org.mockito.ArgumentMatchers.eq("你好"))).thenReturn(AgentIntent.MULTI_HOP);
         LearningResourceTools resourceTools = mock(LearningResourceTools.class);
         KnowledgeAgentService agent = mockAgentService(List.of(
                 Flux.just(chunk("第一段回答。"))));
@@ -1109,7 +1109,7 @@ class KnowledgeAssistantStreamerTest {
 
     private static AgentPlanner plannerReturning(AgentPlan plan, AiUsage usage) {
         AgentPlanner planner = mock(AgentPlanner.class);
-        when(planner.plan(anyString(), anyLong()))
+        when(planner.planForUser(org.mockito.ArgumentMatchers.any(), anyString(), anyLong()))
                 .thenReturn(new AgentPlanner.Outcome(plan, usage, 5L));
         return planner;
     }
@@ -1136,7 +1136,7 @@ class KnowledgeAssistantStreamerTest {
     @Test
     void multiHopPlanRetrievesEachSubQuestionThenSynthesizesOnceWithEvidence() {
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify("你好")).thenReturn(AgentIntent.MULTI_HOP);
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.eq(7L), org.mockito.ArgumentMatchers.eq("你好"))).thenReturn(AgentIntent.MULTI_HOP);
         AgentPlanner planner = plannerReturning(twoSubQuestionPlan(), new AiUsage(20, 10, 30));
         VectorSearchService search = searchAnswering(query -> "进程 线程 区别".equals(query)
                 ? multipleHits(hitFor("42"))
@@ -1211,7 +1211,7 @@ class KnowledgeAssistantStreamerTest {
     @Test
     void degradedPlanRetrievesOnceAndStillProducesAnswer() {
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify("你好")).thenReturn(AgentIntent.MULTI_HOP);
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.eq(7L), org.mockito.ArgumentMatchers.eq("你好"))).thenReturn(AgentIntent.MULTI_HOP);
         AgentPlan degraded = AgentPlan.singleQuery("你好", AgentPlanner.DEGRADE_INVALID_JSON);
         AgentPlanner planner = plannerReturning(degraded, AiUsage.empty());
         VectorSearchService search = searchAnswering(query -> multipleHits(hitFor("42")));
@@ -1253,7 +1253,7 @@ class KnowledgeAssistantStreamerTest {
     @Test
     void executorAllEmptyStillSynthesizesAndAppendsUngroundedNotice() {
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify("你好")).thenReturn(AgentIntent.MULTI_HOP);
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.eq(7L), org.mockito.ArgumentMatchers.eq("你好"))).thenReturn(AgentIntent.MULTI_HOP);
         AgentPlanner planner = plannerReturning(twoSubQuestionPlan(), AiUsage.empty());
         VectorSearchService search = searchAnswering(query -> multipleHits());
         KnowledgeAgentService agent = mockAgentService(List.of(
@@ -1293,7 +1293,7 @@ class KnowledgeAssistantStreamerTest {
     void switchOffMultiHopDoesNotTouchPlanComponentsAndKeepsB2Sse() throws Exception {
         // 基线：B2 装配（13 参，无计划组件）+ 开关关
         AgentIntentClassifier baselineClassifier = mock(AgentIntentClassifier.class);
-        when(baselineClassifier.classify(anyString())).thenReturn(AgentIntent.MULTI_HOP);
+        when(baselineClassifier.classifyForUser(any(), anyString())).thenReturn(AgentIntent.MULTI_HOP);
         createFallbackStreamer(greetingModel(), baselineClassifier, new AgentRuntimeProperties(),
                 mock(LearningResourceTools.class), new EvidenceLedgerFactory());
         ByteArrayOutputStream baseline = new ByteArrayOutputStream();
@@ -1301,7 +1301,7 @@ class KnowledgeAssistantStreamerTest {
 
         // 开关关（默认）+ 15 参装配（Planner/Executor 已接线）
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify(anyString())).thenReturn(AgentIntent.MULTI_HOP);
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.any(), anyString())).thenReturn(AgentIntent.MULTI_HOP);
         AgentPlanner planner = mock(AgentPlanner.class);
         PlanExecutor planExecutor = mock(PlanExecutor.class);
         createPlanStreamer(new KnowledgeAgentService(greetingModel(), new AiProperties()),
@@ -1327,7 +1327,7 @@ class KnowledgeAssistantStreamerTest {
         AgentToolCallGuard guard = new AgentToolCallGuard(3);
         stubRunWithTool(guard, "search_my_documents", "未被调用");
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify("你好")).thenReturn(AgentIntent.RETRIEVE);
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.eq(7L), org.mockito.ArgumentMatchers.eq("你好"))).thenReturn(AgentIntent.RETRIEVE);
         LearningResourceTools resourceTools = retrievalToolReturningOneEvidence();
         KnowledgeAgentService agent = mockAgentService(List.of(
                 Flux.just(chunk("第一段回答。"), usageChunk(100, 20)),
@@ -1358,7 +1358,7 @@ class KnowledgeAssistantStreamerTest {
     @Test
     void switchOnChitchatNeverTouchesPlanComponents() {
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify("你好")).thenReturn(AgentIntent.CHITCHAT);
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.eq(7L), org.mockito.ArgumentMatchers.eq("你好"))).thenReturn(AgentIntent.CHITCHAT);
         LearningResourceTools resourceTools = mock(LearningResourceTools.class);
         KnowledgeAgentService agent = mockAgentService(List.of(
                 Flux.just(chunk("你好，我是学习助手。"))));
@@ -1384,7 +1384,7 @@ class KnowledgeAssistantStreamerTest {
     @Test
     void planPathDoesNotTriggerRetrieveFallback() {
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify("你好")).thenReturn(AgentIntent.MULTI_HOP);
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.eq(7L), org.mockito.ArgumentMatchers.eq("你好"))).thenReturn(AgentIntent.MULTI_HOP);
         AgentPlan plan = AgentPlan.multiHop(List.of(
                 new AgentPlan.SubQuestion("q1", "进程调度算法",
                         List.of(AgentPlan.RESOURCE_DOCUMENT), "进程调度算法")),
@@ -1560,7 +1560,7 @@ class KnowledgeAssistantStreamerTest {
     @Test
     void chitchatDoesNotAppendSupplementOrEmitNotice() throws Exception {
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify("你好")).thenReturn(AgentIntent.CHITCHAT);
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.eq(7L), org.mockito.ArgumentMatchers.eq("你好"))).thenReturn(AgentIntent.CHITCHAT);
         createRuntimeStreamer(new RecordingChatModel(
                         prompt -> Flux.just(chunk("调度有三种算法。"))),
                 classifier, enabledRuntime(), new EvidenceLedgerFactory());
@@ -1720,7 +1720,7 @@ class KnowledgeAssistantStreamerTest {
     @Test
     void exhaustedTotalBudgetStillSynthesizesWithMinimumBudget() {
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify("你好")).thenReturn(AgentIntent.MULTI_HOP);
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.eq(7L), org.mockito.ArgumentMatchers.eq("你好"))).thenReturn(AgentIntent.MULTI_HOP);
         // 模拟「总预算已耗尽」：Planner 直接降级，只剩不到 1s
         AgentPlan degraded = AgentPlan.singleQuery("你好", AgentPlanner.DEGRADE_BUDGET_EXHAUSTED);
         AgentPlanner planner = plannerReturning(degraded, AiUsage.empty());
@@ -1758,7 +1758,7 @@ class KnowledgeAssistantStreamerTest {
     @Test
     void planPathLogsBudgetExhaustedOncePerStageWithoutFailingRun() {
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify("你好")).thenReturn(AgentIntent.MULTI_HOP);
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.eq(7L), org.mockito.ArgumentMatchers.eq("你好"))).thenReturn(AgentIntent.MULTI_HOP);
         AgentPlanner planner = plannerReturning(twoSubQuestionPlan(), AiUsage.empty());
         KnowledgeAgentService agent = mockAgentService(List.of(
                 Flux.just(chunk("[E1] 没有预算也照常回答。"))));
@@ -1806,13 +1806,13 @@ class KnowledgeAssistantStreamerTest {
     @Test
     void planPathSharesOneBudgetAcrossPlannerExecutorAndSynthesis() {
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify("你好")).thenReturn(AgentIntent.MULTI_HOP);
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.eq(7L), org.mockito.ArgumentMatchers.eq("你好"))).thenReturn(AgentIntent.MULTI_HOP);
 
         // fake Planner / Executor：把拿到的 remainingBudgetMs 记下来，并各花 5ms 让时间真的往前走
         AtomicLong plannerBudgetMs = new AtomicLong(-1L);
         AgentPlanner planner = mock(AgentPlanner.class);
-        when(planner.plan(anyString(), anyLong())).thenAnswer(invocation -> {
-            plannerBudgetMs.set(invocation.getArgument(1));
+        when(planner.planForUser(org.mockito.ArgumentMatchers.any(), anyString(), anyLong())).thenAnswer(invocation -> {
+            plannerBudgetMs.set(invocation.getArgument(2));
             Thread.sleep(5L);
             return new AgentPlanner.Outcome(twoSubQuestionPlan(), AiUsage.empty(), 5L);
         });
@@ -1901,7 +1901,7 @@ class KnowledgeAssistantStreamerTest {
     void fallbackSecondRoundSharesRunBudgetInsteadOfFreshTimeout() {
         stubRunWithTool(new AgentToolCallGuard(3), "search_my_documents", "未被调用");
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify("你好")).thenReturn(AgentIntent.RETRIEVE);
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.eq(7L), org.mockito.ArgumentMatchers.eq("你好"))).thenReturn(AgentIntent.RETRIEVE);
         KnowledgeAgentService agent = mockAgentService(List.of(
                 // 第一轮吃 1s（总预算 3s，只剩约 2s）
                 Flux.just(chunk("第一段回答。")).delayElements(Duration.ofMillis(1_000L)),
@@ -1943,7 +1943,7 @@ class KnowledgeAssistantStreamerTest {
     void fallbackSkipsSecondRoundAndLogsBudgetExhaustedWhenRetrievalEatsBudget() {
         stubRunWithTool(new AgentToolCallGuard(3), "search_my_documents", "未被调用");
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify("你好")).thenReturn(AgentIntent.RETRIEVE);
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.eq(7L), org.mockito.ArgumentMatchers.eq("你好"))).thenReturn(AgentIntent.RETRIEVE);
         KnowledgeAgentService agent = mockAgentService(List.of(
                 Flux.just(chunk("第一段回答。")),
                 Flux.just(chunk("[E1] 第二段回答。"))));
@@ -2012,7 +2012,7 @@ class KnowledgeAssistantStreamerTest {
     void fallbackRetrievalTimesOutAndKeepsFirstAnswer() {
         stubRunWithTool(new AgentToolCallGuard(3), "search_my_documents", "未被调用");
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify("你好")).thenReturn(AgentIntent.RETRIEVE);
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.eq(7L), org.mockito.ArgumentMatchers.eq("你好"))).thenReturn(AgentIntent.RETRIEVE);
         KnowledgeAgentService agent = mockAgentService(List.of(
                 Flux.just(chunk("第一段回答。")),
                 Flux.just(chunk("[E1] 不该出现的第二段回答。"))));
@@ -2069,7 +2069,7 @@ class KnowledgeAssistantStreamerTest {
     void fallbackRetrievalSkippedWhenBudgetAlreadyExhausted() {
         stubRunWithTool(new AgentToolCallGuard(3), "search_my_documents", "未被调用");
         AgentIntentClassifier classifier = mock(AgentIntentClassifier.class);
-        when(classifier.classify("你好")).thenReturn(AgentIntent.RETRIEVE);
+        when(classifier.classifyForUser(org.mockito.ArgumentMatchers.eq(7L), org.mockito.ArgumentMatchers.eq("你好"))).thenReturn(AgentIntent.RETRIEVE);
         KnowledgeAgentService agent = mockAgentService(List.of(
                 Flux.just(chunk("第一段回答。"))));
         LearningResourceTools retrieval = mock(LearningResourceTools.class);

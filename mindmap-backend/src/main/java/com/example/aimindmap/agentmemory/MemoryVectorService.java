@@ -1,5 +1,7 @@
 package com.example.aimindmap.agentmemory;
 
+import com.example.aimindmap.modelsettings.ModelRoutingService;
+
 import com.example.aimindmap.ai.AiProperties;
 import com.example.aimindmap.metrics.BusinessMetrics;
 import com.example.aimindmap.vectorindex.QdrantProperties;
@@ -45,6 +47,10 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class MemoryVectorService {
+    private ModelRoutingService modelRouting;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setModelRouting(ModelRoutingService modelRouting) { this.modelRouting = modelRouting; }
+
 
     private static final Logger log = LoggerFactory.getLogger(MemoryVectorService.class);
     private static final int MERGE_MAX_TOKENS = 300;
@@ -106,7 +112,7 @@ public class MemoryVectorService {
         }
 
         try {
-            String merged = mergeWithLlm(extractPayloadText(hit.content()), content);
+            String merged = mergeWithLlm(userId, extractPayloadText(hit.content()), content);
             if (merged.isBlank()) {
                 log.warn("记忆合并返回空内容，直接用新信息覆盖旧记忆 userId={} memoryId={}",
                         userId, oldMemoryId);
@@ -238,7 +244,7 @@ public class MemoryVectorService {
 
     // ---------- 内部 ----------
 
-    private String mergeWithLlm(String oldContent, String newContent) {
+    private String mergeWithLlm(Long userId, String oldContent, String newContent) {
         SystemMessage systemMessage = new SystemMessage("""
                 你是长期记忆合并助手。两条记忆表达同一事实，请合并成一条简洁且信息完整的中文记忆：
                 1. 保留两条记忆中的全部有效信息，去除重复；
@@ -252,8 +258,9 @@ public class MemoryVectorService {
                 .temperature(aiProperties.getTemperature())
                 .maxTokens(MERGE_MAX_TOKENS)
                 .build();
+        ChatModel selected = modelRouting == null ? chatModel : modelRouting.chatModel(userId, chatModel, "memory_merge");
         ChatResponse response =
-                chatModel.call(new Prompt(List.of(systemMessage, userMessage), options));
+                selected.call(new Prompt(List.of(systemMessage, userMessage), options));
         if (response == null || response.getResult() == null
                 || response.getResult().getOutput() == null) {
             return "";

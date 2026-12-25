@@ -93,6 +93,5 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   logout: () => {
     resetLocalLoginState()
     window.location.assign('/')
-    window.location.reload()
   }
 }))

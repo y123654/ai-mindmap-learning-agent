@@ -15,6 +15,28 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 class AgentTracingServiceTest {
+    @Test
+    void personalModelWithoutPricesDoesNotUseSystemPriceInRunDetails() {
+        var settings = Mockito.mock(com.example.aimindmap.modelsettings.UserModelSettingsService.class);
+        when(settings.find(5L)).thenReturn(java.util.Optional.of(new com.example.aimindmap.modelsettings.UserModelSettingsService.Stored(
+                5L, "personal", "OPENAI_COMPATIBLE", "https://example.com/v1", "personal-chat", "encrypted", true, null, null, 1L, java.time.Instant.now())));
+        service.setUserModelSettings(settings);
+        var run = service.startRun(5L, 90L, "personal-chat", "test", 10, 20);
+        service.recordTokenUsage(run.getId(), 100, 20);
+        assertThat(run.getEstimatedCost()).isNull();
+    }
+
+    @Test
+    void personalModelRunUsesPerMillionPrices() {
+        var settings = Mockito.mock(com.example.aimindmap.modelsettings.UserModelSettingsService.class);
+        when(settings.find(5L)).thenReturn(java.util.Optional.of(new com.example.aimindmap.modelsettings.UserModelSettingsService.Stored(
+                5L, "personal", "OPENAI_COMPATIBLE", "https://example.com/v1", "personal-chat", "encrypted", true,
+                new java.math.BigDecimal("2"), new java.math.BigDecimal("8"), 1L, java.time.Instant.now())));
+        service.setUserModelSettings(settings);
+        var run = service.startRun(5L, 90L, "personal-chat", "test", 10, 20);
+        service.recordTokenUsage(run.getId(), 1000000, 500000);
+        assertThat(run.getEstimatedCost()).isEqualByComparingTo("6");
+    }
 
     private AgentRunRepository runRepository;
     private AgentToolCallRepository toolCallRepository;

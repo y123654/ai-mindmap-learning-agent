@@ -72,33 +72,29 @@ public class MindMapPromptService {
             23. 严格遵守输入块的 headingPath：不能把 A 章节段落归纳到 B 章节；不得通过
                 parentNodeId、parentClientTempId 或 afterNodeId 改变后端归属。
 
-            输出前三轮自检：
+            输出前检查（不要输出检查过程）：
             24. 完整性：本次 changedBlocks 中每个有效块都要有 add_node 或 noop 结论，不能漏块。
             25. 层级：所有新增节点的父相关字段都为 null，正式归属由后端按 headingPath 决定。
             26. 内容：没有编造原文不存在的知识，没有长段复制，没有 Mermaid、XMind、图片或解释文字。
 
-            返回格式：
+            返回紧凑 JSON，不输出无用字段、null 字段和推理过程。
+            新增格式：
             {
               "operations": [
                 {
-                  "type": "add_node | update_node | noop",
+                  "type": "add_node",
                   "clientTempId": "tmp_001",
-                  "parentClientTempId": null,
-                  "parentNodeId": "node_001",
-                  "nodeId": null,
-                  "afterNodeId": null,
                   "node": {
                     "label": "节点标题",
                     "summary": "简短说明",
-                    "sourceType": "ai_enhanced",
-                    "sourcePath": [],
                     "sourceBlockId": "blk_xxx"
-                  },
-                  "fields": null,
-                  "reason": "简短中文原因"
+                  }
                 }
               ]
             }
+            修改格式：{"operations":[{"type":"update_node","nodeId":"已有节点ID",
+                "fields":{"label":"新标题","summary":"简短说明"}}]}
+            无有效知识时：{"operations":[{"type":"noop","reason":"无有效知识"}]}
             """;
 
     private final ObjectMapper objectMapper;
@@ -143,6 +139,38 @@ public class MindMapPromptService {
             batches.add(new AiPromptBatch(batchContext, buildRequest(batchContext)));
         }
         return batches;
+    }
+
+    /**
+     * 只对截断/JSON 错误调用：多段落二分，单段落逐步放宽输出预算。
+     * 不裁剪原文；保留 changed/uncertain 的旧块和规则操作，保证来源与标题归属不变。
+     * 返回空列表表示已达单段落上限，调用方应失败并保留旧图。
+     */
+    public List<AiPromptBatch> recoveryBatches(AiPromptBatch failed) {
+        AiSyncContext context = failed.context();
+        int blockCount = context.allNewParagraphBlocks().size();
+        int currentTokens = failed.request().maxOutputTokens();
+        int ceiling = Math.max(1, aiProperties.getMindmapMaxOutputTokens());
+        int nextTokens = (int) Math.min(ceiling, Math.max(1L, currentTokens * 2L));
+        // 配置可显式关闭额度增长，但多段落仍可以通过拆分恢复。
+        nextTokens = Math.max(currentTokens, nextTokens);
+        if (blockCount <= 1 && nextTokens <= currentTokens) {
+            return List.of();
+        }
+        PromptBatchBuilder builder = new PromptBatchBuilder(context,
+                Math.max(1, (blockCount + 1) / 2), Integer.MAX_VALUE);
+        context.addedParagraphs().forEach(builder::addAdded);
+        context.changedParagraphs().forEach(builder::addChanged);
+        context.uncertainParagraphs().forEach(builder::addUncertain);
+        List<AiPromptBatch> result = new ArrayList<>();
+        for (AiSyncContext smaller : builder.finish()) {
+            AiJsonRequest original = failed.request();
+            AiJsonRequest request = buildRequest(smaller);
+            result.add(new AiPromptBatch(smaller, new AiJsonRequest(
+                    original.systemPrompt(), request.userPrompt(), original.requireJson(),
+                    nextTokens, original.temperature())));
+        }
+        return result;
     }
 
     public AiJsonRequest buildRequest(AiSyncContext context) {

@@ -103,6 +103,9 @@ spring:
           dimensions: 1024
 
 app:
+  model-settings:
+    encryption-key: ${MODEL_SETTINGS_ENCRYPTION_KEY:}
+    allow-private-network: ${MODEL_API_ALLOW_PRIVATE_NETWORK:false}
   # 思维导图节点预算与折叠（《思维导图节点预算与折叠实施方案-v1.0》§4.1）：
   # 宽文档（同级列表项多）不再整单失败，超限时把列表项/段落节点折进父节点 summary。
   # fold-enabled 默认 true，置 false（或 MINDMAP_FOLD_ENABLED=false）恢复旧行为。
@@ -183,12 +186,14 @@ app:
   ai:
     provider: ${AI_PROVIDER:deepseek}
     base-url: ${AI_BASE_URL:https://api.deepseek.com}
-    api-key: ${AI_API_KEY}
+    api-key: ${AI_API_KEY:}
     model: ${AI_MODEL:deepseek-chat}
     timeout-seconds: ${AI_TIMEOUT_SECONDS:60}
     max-retries: ${AI_MAX_RETRIES:1}
     # 阶段二 B：输出封顶值（动态输出预算永远不超过它，短对话仍为此值）
     max-output-tokens: ${AI_MAX_OUTPUT_TOKENS:2000}
+    # 导图截断后自动缩小批次，并逐步增加输出预算（包含推理 token）；独立于助手预算
+    mindmap-max-output-tokens: ${AI_MINDMAP_MAX_OUTPUT_TOKENS:8192}
     # 阶段二 B：真实 token 计量与动态输出预算（cl100k 保守估算，非精确计费）
     context-window-tokens: ${AI_CONTEXT_WINDOW_TOKENS:65536}
     max-input-tokens: ${AI_MAX_INPUT_TOKENS:24000}

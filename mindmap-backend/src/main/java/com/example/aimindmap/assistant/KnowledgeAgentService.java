@@ -1,5 +1,7 @@
 package com.example.aimindmap.assistant;
 
+import com.example.aimindmap.modelsettings.ModelRoutingService;
+
 import com.example.aimindmap.ai.AiChatMessage;
 import com.example.aimindmap.ai.AiProperties;
 import java.util.ArrayList;
@@ -22,12 +24,18 @@ import reactor.core.publisher.Flux;
  */
 @Service
 public class KnowledgeAgentService {
+    private ModelRoutingService modelRouting;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setModelRouting(ModelRoutingService modelRouting) { this.modelRouting = modelRouting; }
+
 
     private final ChatClient chatClient;
+    private final ChatModel systemChatModel;
     private final AiProperties aiProperties;
 
     public KnowledgeAgentService(ChatModel chatModel, AiProperties aiProperties) {
         this.chatClient = ChatClient.create(chatModel);
+        this.systemChatModel = chatModel;
         this.aiProperties = aiProperties;
     }
 
@@ -57,7 +65,10 @@ public class KnowledgeAgentService {
                 .streamUsage(true)
                 .temperature(temperature)
                 .build();
-        return chatClient.prompt()
+        Object owner = toolContext.get("userId");
+        ChatClient selected = modelRouting != null && owner instanceof Number number
+                ? ChatClient.create(modelRouting.chatModel(number.longValue(), systemChatModel, "assistant")) : chatClient;
+        return selected.prompt()
                 .system(systemPrompt)
                 .messages(toSpringMessages(messages))
                 .options(options)
@@ -76,6 +87,9 @@ public class KnowledgeAgentService {
     public String model() {
         return aiProperties.getModel();
     }
+
+    public String model(Long userId) { return modelRouting == null ? model() : modelRouting.model(userId, model()); }
+    public String provider(Long userId) { return modelRouting == null ? provider() : modelRouting.provider(userId, provider()); }
 
     private List<Message> toSpringMessages(List<AiChatMessage> messages) {
         List<Message> result = new ArrayList<>();

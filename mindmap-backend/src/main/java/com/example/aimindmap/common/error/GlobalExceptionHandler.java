@@ -14,6 +14,10 @@ import org.springframework.web.multipart.MultipartException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    @ExceptionHandler(jakarta.validation.ConstraintViolationException.class)
+    public ResponseEntity<Map<String, Object>> handleParameterValidation(jakarta.validation.ConstraintViolationException exception) {
+        return ResponseEntity.badRequest().body(Map.of("code", "VALIDATION_ERROR", "message", "请求参数超出允许范围", "time", Instant.now().toString()));
+    }
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<Map<String, Object>> handleApiException(ApiException exception) {

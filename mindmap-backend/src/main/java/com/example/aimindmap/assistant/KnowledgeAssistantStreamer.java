@@ -300,7 +300,7 @@ public class KnowledgeAssistantStreamer {
             // P1-B1：只判意图并落 agent_runs.intent，不改变回答路径（开关默认关 → intent 恒为 null）
             AgentIntent intent = resolveIntent(context);
             AgentRunEntity run = tracingService.startRun(
-                    context.userId(), context.sessionId(), agentService.model(),
+                    context.userId(), context.sessionId(), agentService.model(context.userId()),
                     lastUserMessage(context), promptChars, context.estimatedInputTokens(), intent);
             runId = run.getId();
             EvidenceLedger evidenceLedger = evidenceLedgerFactory.create(runId);
@@ -436,7 +436,7 @@ public class KnowledgeAssistantStreamer {
             }
             KnowledgeAssistantDtos.StreamCompleted persisted = service.completeAssistantMessage(
                     context.userId(), context.sessionId(), answer.toString(),
-                    agentService.provider(), agentService.model());
+                    agentService.provider(context.userId()), agentService.model(context.userId()));
             // P0-E1：completed 事件在最后追加 runId（外部混淆字符串），旧字段/旧事件不变
             KnowledgeAssistantDtos.StreamCompleted completed =
                     new KnowledgeAssistantDtos.StreamCompleted(
@@ -502,7 +502,7 @@ public class KnowledgeAssistantStreamer {
             return null;
         }
         try {
-            return intentClassifier.classify(userMessage);
+            return intentClassifier.classifyForUser(context.userId(), userMessage);
         } catch (RuntimeException e) {
             // 分类只是观测数据：失败降级 null，不影响主回答（classify 本身承诺不抛，这里是兜底）
             log.warn("意图分类失败，本轮 intent 置空（不影响回答） sessionId={} userId={}",
@@ -642,7 +642,7 @@ public class KnowledgeAssistantStreamer {
         if (plannerBudgetMs <= 0L) {
             logBudgetExhausted(runId, "PLAN", plannerBudgetMs);
         }
-        AgentPlanner.Outcome planOutcome = agentPlanner.plan(userMessage, plannerBudgetMs);
+        AgentPlanner.Outcome planOutcome = agentPlanner.planForUser(context.userId(), userMessage, plannerBudgetMs);
         AgentPlan plan = planOutcome.plan();
         recordPlanStepQuietly(runId, planOutcome, userMessage == null ? 0 : userMessage.length());
         persistPlanJsonQuietly(runId, plan);

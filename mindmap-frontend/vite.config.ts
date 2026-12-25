@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
 // 拆包策略（2026-10-29 实测结论，改之前先读这段）：
@@ -22,14 +22,14 @@ const vendorGroups: Array<[string, RegExp]> = [
   ['elk', /[\\/]node_modules[\\/]elkjs[\\/]/]
 ]
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react()],
   server: {
     port: 5273,
     strictPort: true,
     proxy: {
       '/api': {
-        target: 'http://localhost:8080',
+        target: loadEnv(mode, '.', '').API_PROXY_TARGET || 'http://localhost:8080',
         changeOrigin: true
       }
     }
@@ -39,14 +39,16 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined
+          // 导出用的完整客户端只在用户下载 HTML 时加载，不进入首屏 vendor。
+          if (id.includes('@markmap/page/dist/client.js')) return 'markmap-export'
           for (const [name, pattern] of vendorGroups) {
             if (pattern.test(id)) return name
           }
-          // 其余第三方（react / react-dom / scheduler 等）统一进 vendor：
-          // 它们被入口静态依赖，提前加载是应该的。
-          return 'vendor'
+          if (/[\\/]node_modules[\\/](react|react-dom|scheduler|zustand|use-sync-external-store)[\\/]/.test(id)) return 'vendor'
+          // Markmap 及其解析器、备注渲染等依赖沿动态 import 自动分包，避免拖慢登录首屏。
+          return undefined
         }
       }
     }
   }
-})
+}))

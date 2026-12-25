@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.example.aimindmap.ai.AiChatRequest;
 import com.example.aimindmap.ai.AiGateway;
+import com.example.aimindmap.ai.AiGatewayException;
 import com.example.aimindmap.ai.AiJsonRequest;
 import com.example.aimindmap.ai.AiJsonResult;
 import com.example.aimindmap.ai.AiProperties;
@@ -298,7 +299,7 @@ class SyncEngineTest {
                 .contains("案例支持的核心结论")
                 .contains("风险、警告、约束、前提条件不能丢失")
                 .contains("严格遵守输入块的 headingPath")
-                .contains("输出前三轮自检")
+                .contains("输出前检查（不要输出检查过程）")
                 .contains("没有 Mermaid、XMind、图片或解释文字");
     }
 
@@ -354,6 +355,96 @@ class SyncEngineTest {
                 .toList();
         assertThat(aiAdds).hasSize(13);
         assertThat(preview.aiMeta()).isNotNull();
+    }
+
+    @Test
+    void truncatedBatchIsSplitWithoutLosingParagraphsOrHeadingOwnership() {
+        String markdown = "# 长文\n\n## 第一节\n\n段落甲。\n\n段落乙。\n\n"
+                + "## 第二节\n\n段落丙。\n\n段落丁。\n";
+        aiGateway.response = (request, type) -> {
+            if (requestedParagraphBlockIds(request).size() > 2) {
+                throw new AiGatewayException("AI_OUTPUT_TRUNCATED", "输出截断");
+            }
+            return replyForRequestedParagraphs(request);
+        };
+
+        SyncEngine.SyncPreview preview = engine.prepare("长文", markdown, List.of(), emptyGraph());
+
+        assertThat(aiGateway.allRequests).hasSize(3);
+        assertThat(aiGateway.allRequests.subList(1, 3))
+                .allSatisfy(request -> assertThat(request.maxOutputTokens()).isEqualTo(4000));
+        List<MindMapNode> nodes = GraphIndex.of(preview.targetGraph()).allNodes().stream()
+                .filter(node -> "ai_enhanced".equals(node.getSourceType())).toList();
+        assertThat(nodes).hasSize(4);
+        assertThat(nodes).extracting(MindMapNode::getSourceBlockId).doesNotHaveDuplicates();
+        assertThat(preview.targetGraph().getTree().getChildren())
+                .allSatisfy(heading -> {
+                    assertThat(heading.getChildren()).hasSize(2);
+                    assertThat(heading.getChildren()).allSatisfy(node ->
+                            assertThat(node.getSourcePath()).isEqualTo(heading.getSourcePath()));
+                });
+    }
+
+    @Test
+    void singleParagraphGetsMoreOutputRoomForReasoningBeforeSucceeding() {
+        aiGateway.response = (request, type) -> {
+            if (request.maxOutputTokens() < 8000) {
+                throw new AiGatewayException("AI_OUTPUT_TRUNCATED", "输出截断");
+            }
+            return replyForRequestedParagraphs(request);
+        };
+
+        SyncEngine.SyncPreview preview = engine.prepare("长段落", "# 长段落\n\n需要归纳的内容。",
+                List.of(), emptyGraph());
+
+        assertThat(aiGateway.allRequests).extracting(AiJsonRequest::maxOutputTokens)
+                .containsExactly(2000, 4000, 8000);
+        assertThat(GraphIndex.of(preview.targetGraph()).allNodes()).hasSize(2);
+    }
+
+    @Test
+    void persistentTruncationStopsAtACeilingAndLeavesPublishedGraphIntact() {
+        SyncEngine.SyncPreview first = engine.prepare("原图", "# 原图\n\n- 原有知识点", List.of(), emptyGraph());
+        MindMapGraph graph = first.targetGraph();
+        MindMapNode snapshot = graph.getTree().deepCopy();
+        int version = graph.getVersion();
+        aiGateway.error = new AiGatewayException("AI_OUTPUT_TRUNCATED", "持续截断");
+
+        assertThatThrownBy(() -> engine.prepare("原图", "# 原图\n\n- 原有知识点\n\n新增段落。",
+                first.newBlocks(), graph)).isInstanceOf(AiGatewayException.class);
+
+        assertThat(aiGateway.allRequests).extracting(AiJsonRequest::maxOutputTokens)
+                .containsExactly(2000, 4000, 8000, 8192);
+        assertThat(graph.getVersion()).isEqualTo(version);
+        assertThat(graph.getTree()).usingRecursiveComparison().isEqualTo(snapshot);
+    }
+
+    @Test
+    void malformedJsonUsesSmallerBatchesButAuthenticationErrorsAreNotRetried() {
+        aiGateway.response = (request, type) -> {
+            if (requestedParagraphBlockIds(request).size() > 1) {
+                throw new AiGatewayException("AI_JSON_PARSE_FAILED", "半截 JSON");
+            }
+            return replyForRequestedParagraphs(request);
+        };
+        engine.prepare("格式恢复", "# 格式恢复\n\n第一段。\n\n第二段。", List.of(), emptyGraph());
+        assertThat(aiGateway.allRequests).hasSize(3);
+
+        aiGateway.allRequests.clear();
+        aiGateway.error = new AiGatewayException("AI_HTTP_401", "密钥无效");
+        assertThatThrownBy(() -> engine.prepare("鉴权失败", "# 鉴权失败\n\n第一段。\n\n第二段。",
+                List.of(), emptyGraph())).hasMessage("密钥无效");
+        assertThat(aiGateway.allRequests).hasSize(1);
+    }
+
+    private AiOperationResponse replyForRequestedParagraphs(AiJsonRequest request) {
+        List<AiTempOperation> operations = new ArrayList<>();
+        for (String blockId : requestedParagraphBlockIds(request)) {
+            operations.add(new AiTempOperation("add_node", "tmp_" + operations.size(), null, null,
+                    null, null, new AiTempNode("段落要点", "简短摘要", "ai_enhanced", List.of(), blockId),
+                    null, null));
+        }
+        return new AiOperationResponse(operations);
     }
 
     @Test

@@ -78,7 +78,7 @@ class SyncJobMqIntegrationTest extends AbstractMqIntegrationTest {
         jdbc.update("INSERT INTO mindmaps(id, document_id, graph, graph_version, sync_status, user_id) "
                         + "VALUES (?, ?, CAST(? AS jsonb), 1, 'idle', ?)",
                 MINDMAP_ID, DOCUMENT_ID, GRAPH_JSON, USER_ID);
-        when(MqIntegrationMocks.SYNC_ENGINE.prepare(any(), any(), any(), any(), any()))
+        when(MqIntegrationMocks.SYNC_ENGINE.prepareForUser(org.mockito.ArgumentMatchers.any(), any(), any(), any(), any(), any()))
                 .thenAnswer(invocation -> successPreview());
     }
 
@@ -110,7 +110,7 @@ class SyncJobMqIntegrationTest extends AbstractMqIntegrationTest {
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM idempotent_consumptions WHERE message_id = ?",
                 Integer.class, "MINDMAP_SYNC:" + jobId)).isEqualTo(1);
-        verify(MqIntegrationMocks.SYNC_ENGINE, times(1)).prepare(any(), any(), any(), any(), any());
+        verify(MqIntegrationMocks.SYNC_ENGINE, times(1)).prepareForUser(any(), any(), any(), any(), any(), any());
 
         await().atMost(Duration.ofSeconds(5)).until(() -> MqTestBroker.messageCount(QUEUE) == 0);
         assertThat(MqTestBroker.messageCount(RETRY_5S)).isZero();
@@ -121,7 +121,7 @@ class SyncJobMqIntegrationTest extends AbstractMqIntegrationTest {
     void rateLimitedOnceTravelsFirstRetryQueueThenRecovers() {
         long jobId = insertSyncJob(888802L, "PENDING", Instant.now());
         insertOutbox(jobId);
-        when(MqIntegrationMocks.SYNC_ENGINE.prepare(any(), any(), any(), any(), any()))
+        when(MqIntegrationMocks.SYNC_ENGINE.prepareForUser(org.mockito.ArgumentMatchers.any(), any(), any(), any(), any(), any()))
                 .thenThrow(new AiGatewayException("AI_HTTP_429", "rate limited"))
                 .thenAnswer(invocation -> successPreview());
 
@@ -134,7 +134,7 @@ class SyncJobMqIntegrationTest extends AbstractMqIntegrationTest {
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() ->
                 assertThat(jobStatus(jobId)).isEqualTo("READY"));
 
-        verify(MqIntegrationMocks.SYNC_ENGINE, times(2)).prepare(any(), any(), any(), any(), any());
+        verify(MqIntegrationMocks.SYNC_ENGINE, times(2)).prepareForUser(any(), any(), any(), any(), any(), any());
         await().atMost(Duration.ofSeconds(5)).until(() ->
                 MqTestBroker.messageCount(QUEUE) == 0
                         && MqTestBroker.messageCount(RETRY_5S) == 0
@@ -150,7 +150,7 @@ class SyncJobMqIntegrationTest extends AbstractMqIntegrationTest {
     void notConfiguredFailsJobAndOneMessageReachesDeadLetterQueue() throws Exception {
         long jobId = insertSyncJob(888803L, "PENDING", Instant.now());
         insertOutbox(jobId);
-        when(MqIntegrationMocks.SYNC_ENGINE.prepare(any(), any(), any(), any(), any()))
+        when(MqIntegrationMocks.SYNC_ENGINE.prepareForUser(org.mockito.ArgumentMatchers.any(), any(), any(), any(), any(), any()))
                 .thenThrow(new AiGatewayException("AI_NOT_CONFIGURED", "not configured"));
 
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() ->

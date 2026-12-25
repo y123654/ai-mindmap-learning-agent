@@ -160,7 +160,7 @@ class SyncJobServiceMqTest {
 
     @Test
     void pendingPathReachesReadyAndWritesIdempotentRow() {
-        when(syncEngine.prepare(any(), any(), any(), any(), any())).thenReturn(successPreview());
+        when(syncEngine.prepareForUser(any(), any(), any(), any(), any(), any())).thenReturn(successPreview());
         SyncJobService service = newService(true);
 
         SyncJobService.ProcessOutcome outcome = service.processJob(JOB_ID);
@@ -180,7 +180,7 @@ class SyncJobServiceMqTest {
     void parsingAlreadyClaimedPathAlsoReachesReady() {
         // MQ 消费者已 CAS 置 PARSING：loadForProcessing 必须放行且不再要求 PENDING
         job.setStatus(SyncStatus.PARSING.name());
-        when(syncEngine.prepare(any(), any(), any(), any(), any())).thenReturn(successPreview());
+        when(syncEngine.prepareForUser(any(), any(), any(), any(), any(), any())).thenReturn(successPreview());
         SyncJobService service = newService(true);
 
         SyncJobService.ProcessOutcome outcome = service.processJob(JOB_ID);
@@ -193,7 +193,7 @@ class SyncJobServiceMqTest {
 
     @Test
     void processJobRecordsSyncTimerWithReadyOutcome() {
-        when(syncEngine.prepare(any(), any(), any(), any(), any())).thenReturn(successPreview());
+        when(syncEngine.prepareForUser(any(), any(), any(), any(), any(), any())).thenReturn(successPreview());
         SyncJobService service = newService(true);
 
         SyncJobService.ProcessOutcome outcome = service.processJob(JOB_ID);
@@ -204,7 +204,7 @@ class SyncJobServiceMqTest {
 
     @Test
     void processJobRecordsExceptionOutcomeWhenRetriableFailureBubblesUp() {
-        when(syncEngine.prepare(any(), any(), any(), any(), any()))
+        when(syncEngine.prepareForUser(any(), any(), any(), any(), any(), any()))
                 .thenThrow(new AiGatewayException("AI_TIMEOUT", "transient AI_TIMEOUT"));
         SyncJobService service = newService(true);
 
@@ -222,7 +222,7 @@ class SyncJobServiceMqTest {
     void retriableAiCodesBubbleUpWithoutTerminalState() {
         for (String code : List.of("AI_TIMEOUT", "AI_HTTP_429", "AI_HTTP_503")) {
             SyncJobEntity freshJob = freshPendingJob();
-            when(syncEngine.prepare(any(), any(), any(), any(), any()))
+            when(syncEngine.prepareForUser(any(), any(), any(), any(), any(), any()))
                     .thenThrow(new AiGatewayException(code, "transient " + code));
             SyncJobService service = newService(true);
 
@@ -242,7 +242,7 @@ class SyncJobServiceMqTest {
     void configurationAiCodesFailConfigurationAndWriteFailedTerminal() {
         for (String code : List.of("AI_NOT_CONFIGURED", "AI_HTTP_401")) {
             freshPendingJob();
-            when(syncEngine.prepare(any(), any(), any(), any(), any()))
+            when(syncEngine.prepareForUser(any(), any(), any(), any(), any(), any()))
                     .thenThrow(new AiGatewayException(code, "config " + code));
             SyncJobService service = newService(true);
 
@@ -262,7 +262,7 @@ class SyncJobServiceMqTest {
     void businessAiCodesFailBusiness() {
         for (String code : List.of("AI_INPUT_TOO_LARGE", "AI_RESPONSE_INVALID", "AI_JSON_PARSE_FAILED")) {
             freshPendingJob();
-            when(syncEngine.prepare(any(), any(), any(), any(), any()))
+            when(syncEngine.prepareForUser(any(), any(), any(), any(), any(), any()))
                     .thenThrow(new AiGatewayException(code, "business " + code));
             SyncJobService service = newService(true);
 
@@ -277,7 +277,7 @@ class SyncJobServiceMqTest {
 
     @Test
     void plainApiExceptionInPrepareFailsBusiness() {
-        when(syncEngine.prepare(any(), any(), any(), any(), any()))
+        when(syncEngine.prepareForUser(any(), any(), any(), any(), any(), any()))
                 .thenThrow(ApiException.badRequest("AI_REQUEST_INVALID", "请求非法"));
         SyncJobService service = newService(true);
 
@@ -290,7 +290,7 @@ class SyncJobServiceMqTest {
 
     @Test
     void unexpectedExceptionInPrepareKeepsSyncFailedBusinessSemantics() {
-        when(syncEngine.prepare(any(), any(), any(), any(), any()))
+        when(syncEngine.prepareForUser(any(), any(), any(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("boom"));
         SyncJobService service = newService(true);
 
@@ -336,14 +336,14 @@ class SyncJobServiceMqTest {
 
         assertThat(outcome).isEqualTo(SyncJobService.ProcessOutcome.EARLY_EXIT);
         assertThat(job.getStatus()).isEqualTo(SyncStatus.READY.name());
-        verify(syncEngine, never()).prepare(any(), any(), any(), any(), any());
+        verify(syncEngine, never()).prepareForUser(any(), any(), any(), any(), any(), any());
         verify(broadcaster, never()).publish(eq(JOB_ID), eq("failed"), any());
         verify(broadcaster).complete(JOB_ID);
     }
 
     @Test
     void cancelledDuringAiIsEarlyExitWithCancelledPush() {
-        when(syncEngine.prepare(any(), any(), any(), any(), any())).thenAnswer(invocation -> {
+        when(syncEngine.prepareForUser(any(), any(), any(), any(), any(), any())).thenAnswer(invocation -> {
             job.setStatus(SyncStatus.CANCELLED.name());
             return successPreview();
         });
@@ -359,7 +359,7 @@ class SyncJobServiceMqTest {
 
     @Test
     void dataAccessExceptionWhileFinalizingIsRetriableWithoutFailedTerminal() {
-        when(syncEngine.prepare(any(), any(), any(), any(), any())).thenReturn(successPreview());
+        when(syncEngine.prepareForUser(any(), any(), any(), any(), any(), any())).thenReturn(successPreview());
         Mockito.doThrow(new DataAccessResourceFailureException("db down"))
                 .when(blockSnapshotRepository)
                 .deleteByDocumentIdAndDocumentVersion(DOCUMENT_ID, 1);

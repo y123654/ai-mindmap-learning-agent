@@ -26,7 +26,7 @@ export async function parseResponse<T>(response: Response, fallback: string): Pr
     try {
       return JSON.parse(text) as T
     } catch {
-      return undefined as T
+      throw new ApiError(response.status, 'INVALID_RESPONSE', '服务返回了无法识别的数据，请稍后重试', {})
     }
   }
   let body: Record<string, unknown> = {}

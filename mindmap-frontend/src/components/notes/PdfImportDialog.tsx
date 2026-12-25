@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { acceptPdfDraft, getImportJob, uploadPdf } from '../../api/imports'
 import type { PdfImportJob } from '../../types/pdf'
+import { useDialogFocus } from '../../hooks/useDialogFocus'
 
 interface PdfImportDialogProps {
   onClose: () => void
@@ -93,6 +94,7 @@ export function PdfImportDialog({ onClose, onAccepted }: PdfImportDialogProps) {
   }
 
   const busy = phase === 'uploading' || phase === 'accepting'
+  const dialogRef = useDialogFocus(onClose, busy)
 
   function clearFileInput() {
     if (fileInputRef.current) fileInputRef.current.value = ''
@@ -175,14 +177,13 @@ export function PdfImportDialog({ onClose, onAccepted }: PdfImportDialogProps) {
 
   return (
     <div className="modal-mask" onClick={() => { if (!busy) onClose() }}>
-      <div className="modal-card pdf-import-card" onClick={(event) => event.stopPropagation()}>
-        <h3>导入 PDF</h3>
+      <div className="modal-card pdf-import-card" ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="pdf-dialog-title" tabIndex={-1} onClick={(event) => event.stopPropagation()}>
+        <h3 id="pdf-dialog-title">导入 PDF</h3>
         <p className="modal-hint">
-          PDF 会先在本地解析成 Markdown 草稿，请人工检查后再创建笔记。
-          第一版不会根据 PDF 自动生成思维导图，创建笔记后需手动点「同步到思维导图」。
+          PDF 会解析为 Markdown 草稿，请检查后创建笔记，再点击「同步到思维导图」整理知识结构。
         </p>
 
-        {formError && <div className="pdf-import-error">{formError}</div>}
+        {formError && <div className="pdf-import-error" role="alert">{formError}</div>}
 
         {(phase === 'select' || phase === 'uploading') && (
           <div className="pdf-import-pick">

@@ -20,7 +20,7 @@ public class AiGatewayException extends RuntimeException {
 
     public static AiGatewayException notConfigured() {
         return new AiGatewayException("AI_NOT_CONFIGURED",
-                "尚未配置 AI 接口（普通段落归纳需要 AI）。请配置环境变量 AI_API_KEY 后重启后端，"
+                "尚未配置 AI 接口。请在设置中启用个人模型，或由管理员配置 AI_API_KEY，"
                         + "或本次只使用标题和列表（不含普通段落）。");
     }
 

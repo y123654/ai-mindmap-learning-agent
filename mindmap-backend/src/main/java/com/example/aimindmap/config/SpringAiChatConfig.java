@@ -28,7 +28,7 @@ public class SpringAiChatConfig {
             @Value("${app.ai.temperature}") double temperature) {
         OpenAiApi openAiApi = OpenAiApi.builder()
                 .baseUrl(baseUrl)
-                .apiKey(apiKey)
+                .apiKey(apiKey == null || apiKey.isBlank() ? "system-model-not-configured" : apiKey)
                 .build();
         OpenAiChatOptions defaultOptions = OpenAiChatOptions.builder()
                 .model(model)

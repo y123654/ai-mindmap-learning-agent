@@ -68,7 +68,7 @@ class SyncJobDualInstanceMqIntegrationTest extends AbstractMqIntegrationTest {
             await().atMost(Duration.ofSeconds(20)).until(() -> queueExists(workQueue));
 
             insertFixtures(jdbc);
-            when(MqIntegrationMocks.SYNC_ENGINE.prepare(any(), any(), any(), any(), any()))
+            when(MqIntegrationMocks.SYNC_ENGINE.prepareForUser(org.mockito.ArgumentMatchers.any(), any(), any(), any(), any(), any()))
                     .thenAnswer(invocation -> successPreview());
 
             publishSyncMessage(JOB_ID);
@@ -80,7 +80,7 @@ class SyncJobDualInstanceMqIntegrationTest extends AbstractMqIntegrationTest {
 
             // 跨两实例总 prepare 恰好 1 次，幂等行 1 条
             verify(MqIntegrationMocks.SYNC_ENGINE, times(1))
-                    .prepare(any(), any(), any(), any(), any());
+                    .prepareForUser(any(), any(), any(), any(), any(), any());
             assertThat(jdbc.queryForObject(
                     "SELECT COUNT(*) FROM idempotent_consumptions WHERE message_id = ?",
                     Integer.class, "MINDMAP_SYNC:" + JOB_ID)).isEqualTo(1);
@@ -91,7 +91,7 @@ class SyncJobDualInstanceMqIntegrationTest extends AbstractMqIntegrationTest {
                     MqTestBroker.messageCount(workQueue) == 0);
             Thread.sleep(Duration.ofSeconds(1).toMillis());
             verify(MqIntegrationMocks.SYNC_ENGINE, times(1))
-                    .prepare(any(), any(), any(), any(), any());
+                    .prepareForUser(any(), any(), any(), any(), any(), any());
             assertThat(jdbc.queryForObject(
                     "SELECT COUNT(*) FROM idempotent_consumptions WHERE message_id = ?",
                     Integer.class, "MINDMAP_SYNC:" + JOB_ID)).isEqualTo(1);

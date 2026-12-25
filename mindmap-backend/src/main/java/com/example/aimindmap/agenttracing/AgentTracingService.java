@@ -19,6 +19,12 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class AgentTracingService {
+    private com.example.aimindmap.modelsettings.UserModelSettingsService userModelSettings;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setUserModelSettings(com.example.aimindmap.modelsettings.UserModelSettingsService settings) {
+        this.userModelSettings = settings;
+    }
 
     private static final Logger log = LoggerFactory.getLogger(AgentTracingService.class);
 
@@ -177,6 +183,15 @@ public class AgentTracingService {
         }
         BigDecimal estimatedCost = AgentCostCalculator.estimate(
                 realPromptTokens, realCompletionTokens, properties.getCost());
+        if (userModelSettings != null) {
+            var selected = userModelSettings.find(run.getUserId()).filter(s -> s.enabled() && s.model().equals(run.getModel())).orElse(null);
+            if (selected != null) {
+                estimatedCost = com.example.aimindmap.modelsettings.ModelUsageService.cost(
+                        realPromptTokens == null ? null : realPromptTokens.longValue(),
+                        realCompletionTokens == null ? null : realCompletionTokens.longValue(),
+                        selected.inputPrice(), selected.outputPrice());
+            }
+        }
         run.setEstimatedCost(estimatedCost);
         runRepository.save(run);
         log.info("Agent run token 与成本落库 runId={} realPromptTokens={} realCompletionTokens={} "

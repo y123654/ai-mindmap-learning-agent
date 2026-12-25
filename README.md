@@ -119,10 +119,13 @@ npm run dev
 ```powershell
 mvn.cmd -f mindmap-backend/pom.xml -B test
 cd mindmap-frontend
+npm test
 npm run build
 ```
 
-当前基线：**1154 个测试全绿 / Skipped 4**（需要 Docker 跑 Testcontainers）。
+仓库此前记录的完整环境基线：**1154 个测试全绿 / Skipped 4**（需要 Docker 跑 Testcontainers；本机本轮验证范围见下方检查记录）。
+
+界面与交互调整的实际验证范围见 [2026-12-25 检查记录](docs/界面与交互检查-20261225.md)。前端测试使用 Vitest 与 Testing Library，覆盖笔记保存和同步、草稿恢复、导航状态、题库作答及流式回答边界。需要更改本地后端地址时，可复制前端 `.env.example` 为 `.env` 并设置 `API_PROXY_TARGET`。
 
 ---
 
@@ -179,6 +182,8 @@ npm run build
 ---
 
 ## 文档
+
+- [个人模型设置与用量统计](docs/个人模型设置与用量统计.md)：账号独立的 OpenAI 兼容模型设置、密钥加密与实际用量；部署前需配置 `MODEL_SETTINGS_ENCRYPTION_KEY`。
 
 - [系统实施方案 v1.1](docs/AI智能思维导图系统-实施方案-v1.1.md)
 - [学习 Agent 综合升级方案](docs/学习Agent综合升级方案-上下文工程与高并发-v1.0.md)

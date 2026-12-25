@@ -34,7 +34,11 @@ function shuffle<T>(items: T[]): T[] {
 
 /** 两种题型以外的数据不参与练习（后端目前只会产这两种） */
 function isReviewable(question: QuestionListItem): boolean {
-  return question.questionType === 'single_choice' || question.questionType === 'short_answer'
+  if (question.questionType === 'single_choice') {
+    const keys = correctKeys(question)
+    return keys.length === 1 && !!question.options?.some((option) => option.key === keys[0]) && question.options.length >= 2
+  }
+  return question.questionType === 'short_answer' && !!referenceAnswer(question).trim()
 }
 
 /**
@@ -85,7 +89,7 @@ function correctKeys(question: QuestionListItem): string[] {
   return []
 }
 
-/** 填空题的参考答案 */
+/** 简答题的参考答案 */
 function referenceAnswer(question: QuestionListItem): string {
   const answer = question.answer
   if (answer && 'referenceAnswer' in answer) {
@@ -122,7 +126,7 @@ function isAnswerCorrect(question: QuestionListItem, answer: ReviewAnswer): bool
   return answer.selfCorrect === true
 }
 
-export function ReviewTestPage() {
+export function ReviewTestPage({ active = true, onOpenNotes }: { active?: boolean; onOpenNotes?: () => void }) {
   const [questions, setQuestions] = useState<QuestionListItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -147,8 +151,8 @@ export function ReviewTestPage() {
   }, [])
 
   useEffect(() => {
-    void load()
-  }, [load])
+    if (active && stage === 'start') void load()
+  }, [load, active, stage])
 
   const singleCount = useMemo(
     () => questions.filter((item) => item.questionType === 'single_choice').length,
@@ -184,7 +188,7 @@ export function ReviewTestPage() {
   }
 
   /**
-   * 单选必须先点一个选项；填空必须先提交并自评。
+   * 单选必须先点一个选项；简答必须先提交并自评。
    * 判分统一放在结果页算，这里只负责挡住"空着进下一题"。
    */
   const canAdvance = currentQuestion
@@ -216,7 +220,7 @@ export function ReviewTestPage() {
     }
   }
 
-  // 结果页统一判分：单选对 correctKeys，填空以用户自评为准
+  // 结果页统一判分：单选对 correctKeys，简答以用户自评为准
   const results = useMemo(
     () =>
       sample.map((question, index) => {
@@ -245,11 +249,12 @@ export function ReviewTestPage() {
           <div className="review-empty">
             <h2 className="review-empty-title">暂时无法开始练习</h2>
             <p className="review-empty-text">
-              题目不足 10 道（当前 {questions.length} 道），请先到「题目记录」生成一些题目。
+              可用题目不足 10 道（当前 {questions.length} 道），请先打开一篇笔记生成练习题。
             </p>
             <p className="review-empty-hint">
-              提示：在首页打开一篇笔记并同步思维导图后，用底部的题目面板生成题目；生成完回到「复习测试」即可开始。
+              在学习工作台同步思维导图后，点击「生成题目」。题库准备好后，回到这里即可开始。
             </p>
+            {onOpenNotes && <button className="primary" onClick={onOpenNotes}>前往笔记记录</button>}
           </div>
         )}
 
@@ -270,7 +275,7 @@ export function ReviewTestPage() {
               </div>
 
               <p className="review-rule">
-                单选题点选后自动判分；填空题提交后显示参考答案，由你自己判断对错。
+                单选题点选后自动判分；简答题提交后显示参考答案，由你自己判断对错。
                 答题过程中可以随时回到上一题修改选择。
               </p>
 
@@ -296,7 +301,7 @@ export function ReviewTestPage() {
                   })}
                 </div>
                 <p className="review-hint">
-                  当前题库共 {questions.length} 道（单选 {singleCount} 道、填空 {shortCount} 道）；超过题库总数的选项不可选。
+                  当前题库共 {questions.length} 道（单选 {singleCount} 道、简答 {shortCount} 道）；超过题库总数的选项不可选。
                 </p>
               </div>
 
@@ -333,7 +338,7 @@ export function ReviewTestPage() {
 
             <article className="review-question-card" data-type={currentQuestion.questionType}>
               <p className="review-question-meta">
-                {currentQuestion.questionType === 'single_choice' ? '单选题 · 自动判分' : '填空题 · 提交后自评'}
+                {currentQuestion.questionType === 'single_choice' ? '单选题 · 自动判分' : '简答题 · 提交后自评'}
               </p>
               <h3 className="review-stem">{currentQuestion.stem}</h3>
 
@@ -396,6 +401,7 @@ export function ReviewTestPage() {
                   <div className="review-short">
                     <textarea
                       className="review-short-input"
+                      aria-label="简答题作答"
                       value={currentAnswer.text}
                       placeholder="在这里写下你的答案…"
                       onChange={(event) => patchAnswer(currentQuestion.id, { text: event.target.value })}
@@ -404,6 +410,7 @@ export function ReviewTestPage() {
                       <button
                         type="button"
                         className="primary review-short-submit"
+                        disabled={!currentAnswer.text.trim()}
                         onClick={() => patchAnswer(currentQuestion.id, { submitted: true })}
                       >
                         提交并看参考答案
@@ -474,7 +481,7 @@ export function ReviewTestPage() {
                 >
                   <header className="review-result-head">
                     <span className="review-result-index">
-                      第 {row.index + 1} 题 · {row.question.questionType === 'single_choice' ? '单选题' : '填空题'}
+                      第 {row.index + 1} 题 · {row.question.questionType === 'single_choice' ? '单选题' : '简答题'}
                     </span>
                     <span className={row.correct ? 'review-result-mark is-right' : 'review-result-mark is-wrong'}>
                       {row.correct ? `✓ 答对 +${points}` : '✗ 答错 +0'}

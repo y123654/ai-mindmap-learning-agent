@@ -28,6 +28,8 @@ public class AiProperties {
      * 综合升级方案 阶段二 B：语义改为“输出封顶值”——动态输出预算永远不超过该值。
      */
     private int maxOutputTokens = 2000;
+    /** 导图在截断/JSON 格式失败后的独立恢复上限（含推理 token），不改变助手的输出预算。 */
+    private int mindmapMaxOutputTokens = 8192;
     /** §12.1 归纳任务使用低随机性。 */
     private double temperature = 0.2d;
     /** §12.2 第 1 条：优先开启服务商 JSON 输出模式；部分本地模型不支持时可用环境变量关闭。 */
@@ -121,6 +123,14 @@ public class AiProperties {
 
     public void setMaxOutputTokens(int maxOutputTokens) {
         this.maxOutputTokens = maxOutputTokens;
+    }
+
+    public int getMindmapMaxOutputTokens() {
+        return mindmapMaxOutputTokens;
+    }
+
+    public void setMindmapMaxOutputTokens(int mindmapMaxOutputTokens) {
+        this.mindmapMaxOutputTokens = mindmapMaxOutputTokens;
     }
 
     public double getTemperature() {

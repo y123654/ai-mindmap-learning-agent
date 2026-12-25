@@ -470,6 +470,8 @@ export function AiAssistantPage() {
   const [runDetailFailed, setRunDetailFailed] = useState(false);
   const [previewCache, setPreviewCache] = useState<Record<string, string>>({});
   const listRef = useRef<HTMLOListElement>(null);
+  const followLatestRef = useRef(true);
+  const sessionRequestRef = useRef(0);
   const historyListRef = useRef<HTMLDivElement>(null);
   const turnRailRef = useRef<HTMLDivElement>(null);
   const mountedRef = useRef(true);
@@ -564,14 +566,19 @@ export function AiAssistantPage() {
 
   const openSession = useCallback(async (sessionId: string) => {
     if (streaming) return;
+    const request = ++sessionRequestRef.current;
     setError("");
-    const detail = await getAssistantSession(sessionId);
-    if (!mountedRef.current) return;
-    window.localStorage.setItem(SESSION_ID_KEY, sessionId);
-    applySessionDetail(detail);
-    // P0-E2：历史会话没有 completed 事件里的 runId，按钮隐藏
-    setLastRunId(null);
-    closeRunDetail();
+    try {
+      const detail = await getAssistantSession(sessionId);
+      if (!mountedRef.current || request !== sessionRequestRef.current) return;
+      followLatestRef.current = true;
+      window.localStorage.setItem(SESSION_ID_KEY, sessionId);
+      applySessionDetail(detail);
+      setLastRunId(null);
+      closeRunDetail();
+    } catch (reason) {
+      if (mountedRef.current && request === sessionRequestRef.current) setError(reason instanceof Error ? reason.message : '会话加载失败，请重试');
+    }
   }, [applySessionDetail, closeRunDetail, streaming]);
 
   useEffect(() => {
@@ -605,7 +612,7 @@ export function AiAssistantPage() {
   }, [applySessionDetail]);
 
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+    if (followLatestRef.current) listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "instant" });
   }, [messages, streaming]);
 
   async function handleDeleteSession(sessionId: string) {
@@ -634,6 +641,8 @@ export function AiAssistantPage() {
 
   function startNewChat() {
     if (streaming) return;
+    sessionRequestRef.current += 1;
+    followLatestRef.current = true;
     setMenuSessionId(null);
     window.localStorage.removeItem(SESSION_ID_KEY);
     setCurrentSession(null);
@@ -655,6 +664,7 @@ export function AiAssistantPage() {
 
     setError("");
     setStreaming(true);
+    followLatestRef.current = true;
     setActiveToolEvents([]);
     // P0-E2：新一轮开始，上一轮的 runId 与抽屉内容立即作废
     setLastRunId(null);
@@ -1018,7 +1028,7 @@ export function AiAssistantPage() {
             </nav>
             )}
 
-            <ol className="assistant-message-list" ref={listRef}>
+            <ol className="assistant-message-list" ref={listRef} onScroll={(event) => { const list = event.currentTarget; followLatestRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < 80; }}>
             {messages.map((message, index) => (
               <li
                 key={message.id ?? `local-${index}`}

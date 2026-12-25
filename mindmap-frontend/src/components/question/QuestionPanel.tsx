@@ -50,6 +50,7 @@ export function QuestionPanel({ mindmapId, graph }: QuestionPanelProps) {
   const [busy, setBusy] = useState(false)
   const [regeneratingId, setRegeneratingId] = useState<string | null>(null)
   const timerRef = useRef<number | null>(null)
+  const mountedRef = useRef(true)
 
   const nodes = useMemo(() => flattenNodes(graph.tree), [graph.tree])
   const nodeLabelById = useMemo(() => {
@@ -76,13 +77,15 @@ export function QuestionPanel({ mindmapId, graph }: QuestionPanelProps) {
   }, [mindmapId, refreshQuestions])
 
   useEffect(() => {
+    mountedRef.current = true
     return () => {
-      if (timerRef.current !== null) window.clearInterval(timerRef.current)
+      mountedRef.current = false
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
     }
   }, [])
 
   async function handleGenerate() {
-    if (!mindmapId) return
+    if (!mindmapId || busy) return
     const questionTypes: QuestionType[] = []
     if (includeSingle) questionTypes.push('single_choice')
     if (includeShort) questionTypes.push('short_answer')
@@ -100,8 +103,9 @@ export function QuestionPanel({ mindmapId, graph }: QuestionPanelProps) {
         difficulty,
         count
       })
+      if (!mountedRef.current) return
       setJobStatus('AI 正在根据最新思维导图出题，请稍候...')
-      timerRef.current = window.setInterval(() => {
+      timerRef.current = window.setTimeout(() => {
         void pollJob(job.jobId)
       }, 900)
     } catch (reason) {
@@ -114,12 +118,14 @@ export function QuestionPanel({ mindmapId, graph }: QuestionPanelProps) {
   async function pollJob(jobId: string) {
     try {
       const job = await getQuestionGenerationJob(jobId)
+      if (!mountedRef.current) return
       if (!JOB_TERMINAL_STATUSES.has(job.status)) {
-        setJobStatus(`AI 正在出题（${job.status}）...`)
+        setJobStatus(job.status === 'PENDING' ? '题目任务排队中…' : 'AI 正在生成题目，请稍候…')
+        timerRef.current = window.setTimeout(() => { void pollJob(jobId) }, 1500)
         return
       }
       if (timerRef.current !== null) {
-        window.clearInterval(timerRef.current)
+        window.clearTimeout(timerRef.current)
         timerRef.current = null
       }
       setBusy(false)
@@ -131,7 +137,8 @@ export function QuestionPanel({ mindmapId, graph }: QuestionPanelProps) {
         setError(job.errorMessage || '题目生成失败')
       }
     } catch (reason) {
-      if (timerRef.current !== null) window.clearInterval(timerRef.current)
+      if (!mountedRef.current) return
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
       timerRef.current = null
       setBusy(false)
       setJobStatus('')

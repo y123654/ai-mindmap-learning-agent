@@ -27,6 +27,22 @@ import org.springframework.test.web.servlet.MockMvc;
 @TestPropertySource(properties = "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration")
 @Import({SecurityConfig.class, JwtAuthenticationFilter.class, JwtService.class, ExternalIdCodec.class, OwnershipGuard.class})
 class SecurityWebLayerTest {
+    @Test
+    void loopbackDevelopmentOriginCanPreflight() throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options("/api/auth/login")
+                .header("Origin", "http://127.0.0.1:5273")
+                .header("Access-Control-Request-Method", "POST"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Access-Control-Allow-Origin", "http://127.0.0.1:5273"));
+    }
+
+    @Test
+    void untrustedOriginIsStillDenied() throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options("/api/auth/login")
+                .header("Origin", "https://untrusted.example")
+                .header("Access-Control-Request-Method", "POST"))
+                .andExpect(status().isForbidden());
+    }
 
     @Autowired
     private MockMvc mockMvc;

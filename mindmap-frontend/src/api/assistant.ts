@@ -104,13 +104,14 @@ export async function streamAssistantMessage(
   let buffer = "";
 
   const processBuffer = async (flush: boolean): Promise<boolean> => {
-    let separatorIndex = buffer.indexOf("\n\n");
-    while (separatorIndex !== -1) {
+    let separator = /\r?\n\r?\n/.exec(buffer);
+    while (separator) {
+      const separatorIndex = separator.index;
       const rawEvent = buffer.slice(0, separatorIndex);
-      buffer = buffer.slice(separatorIndex + 2);
+      buffer = buffer.slice(separatorIndex + separator[0].length);
       const result = await handleSseEvent(rawEvent, handlers);
       if (result === "completed") return true;
-      separatorIndex = buffer.indexOf("\n\n");
+      separator = /\r?\n\r?\n/.exec(buffer);
     }
 
     if (flush) {
@@ -128,11 +129,11 @@ export async function streamAssistantMessage(
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
-      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+      buffer += decoder.decode(value, { stream: true });
       if (await processBuffer(false)) return;
     }
     buffer += decoder.decode();
-    await processBuffer(true);
+    if (!await processBuffer(true)) throw new Error('回答连接已中断，请重试。已收到的内容已保留。');
   } finally {
     try {
       await reader.cancel();

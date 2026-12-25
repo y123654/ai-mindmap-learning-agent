@@ -87,22 +87,23 @@ export function Sidebar({ activeView, onNavigate, user }: SidebarProps) {
       <div className="brand-block">
         <div className="brand-logo">AI</div>
         <div>
-          <strong>智能学习笔记</strong>
-          <span>Mindmap Notes</span>
+          <strong>知序 · 课程笔记</strong>
+          <span>记录 · 理解 · 巩固</span>
         </div>
       </div>
 
       <nav className="sidebar-nav" aria-label="主导航">
-        <button className={activeView === 'home' ? 'active' : ''} onClick={() => onNavigate('home')}>
+        <button aria-current={activeView === 'home' ? 'page' : undefined} className={activeView === 'home' ? 'active' : ''} onClick={() => onNavigate('home')}>
           <span className="nav-icon"><HomeIcon /></span>
-          首页
+          学习工作台
         </button>
-        <button className={activeView === 'notes' ? 'active' : ''} onClick={() => onNavigate('notes')}>
+        <button aria-current={activeView === 'notes' ? 'page' : undefined} className={activeView === 'notes' ? 'active' : ''} onClick={() => onNavigate('notes')}>
           <span className="nav-icon"><NotesIcon /></span>
           笔记记录
         </button>
         <button
           className={activeView === 'question-records' ? 'active' : ''}
+          aria-current={activeView === 'question-records' ? 'page' : undefined}
           onClick={() => onNavigate('question-records')}
         >
           <span className="nav-icon"><QuestionIcon /></span>
@@ -110,6 +111,7 @@ export function Sidebar({ activeView, onNavigate, user }: SidebarProps) {
         </button>
         <button
           className={activeView === 'review' ? 'active' : ''}
+          aria-current={activeView === 'review' ? 'page' : undefined}
           onClick={() => onNavigate('review')}
         >
           <span className="nav-icon"><ReviewIcon /></span>
@@ -117,12 +119,13 @@ export function Sidebar({ activeView, onNavigate, user }: SidebarProps) {
         </button>
         <button
           className={activeView === 'ai-assistant' ? 'active' : ''}
+          aria-current={activeView === 'ai-assistant' ? 'page' : undefined}
           onClick={() => onNavigate('ai-assistant')}
         >
           <span className="nav-icon"><AssistantIcon /></span>
-          AI知识助手
+          学习助手
         </button>
-        <button className={activeView === 'settings' ? 'active' : ''} onClick={() => onNavigate('settings')}>
+        <button aria-current={activeView === 'settings' ? 'page' : undefined} className={activeView === 'settings' ? 'active' : ''} onClick={() => onNavigate('settings')}>
           <span className="nav-icon"><SettingsIcon /></span>
           设置
         </button>
@@ -130,6 +133,7 @@ export function Sidebar({ activeView, onNavigate, user }: SidebarProps) {
 
       {/* 撑开中间留白，把用户信息压到底部（原来这块高度由笔记列表占着） */}
       <div className="sidebar-spacer" />
+      <div className="sidebar-tip"><strong>让知识形成自己的脉络</strong><p>笔记 → 导图 → 练习<br />一步步，把理解变扎实。</p></div>
 
       <div className="sidebar-current-user" title={`${user.username}｜${user.major}`}>
         <span className="sidebar-user-avatar">{user.username.slice(0, 1).toUpperCase()}</span>

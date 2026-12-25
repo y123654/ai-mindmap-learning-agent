@@ -1,6 +1,9 @@
 package com.example.aimindmap.mindmap;
 
+import com.example.aimindmap.modelsettings.ModelRoutingService;
+
 import com.example.aimindmap.ai.AiGateway;
+import com.example.aimindmap.ai.AiGatewayException;
 import com.example.aimindmap.ai.AiJsonRequest;
 import com.example.aimindmap.ai.AiJsonResult;
 import com.example.aimindmap.ai.AiUsage;
@@ -12,6 +15,8 @@ import com.example.aimindmap.parser.MarkdownBlockDiffer;
 import com.example.aimindmap.parser.MarkdownDiff;
 import com.example.aimindmap.parser.MarkdownParser;
 import java.util.ArrayList;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 import java.util.Set;
 import org.slf4j.Logger;
@@ -29,6 +34,10 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class SyncEngine {
+    private ModelRoutingService modelRouting;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setModelRouting(ModelRoutingService modelRouting) { this.modelRouting = modelRouting; }
+
 
     private static final Logger log = LoggerFactory.getLogger(SyncEngine.class);
 
@@ -80,6 +89,17 @@ public class SyncEngine {
                                List<MarkdownBlock> oldBlocks,
                                MindMapGraph currentGraph,
                                SyncProgress progress) {
+        return prepareWithGateway(documentTitle, newMarkdown, oldBlocks, currentGraph, progress, aiGateway);
+    }
+
+    public SyncPreview prepareForUser(Long userId, String documentTitle, String newMarkdown,
+            List<MarkdownBlock> oldBlocks, MindMapGraph currentGraph, SyncProgress progress) {
+        return prepareWithGateway(documentTitle, newMarkdown, oldBlocks, currentGraph, progress,
+                modelRouting == null ? aiGateway : modelRouting.gateway(userId, aiGateway, "mindmap_sync"));
+    }
+
+    private SyncPreview prepareWithGateway(String documentTitle, String newMarkdown,
+            List<MarkdownBlock> oldBlocks, MindMapGraph currentGraph, SyncProgress progress, AiGateway aiGateway) {
         progress.onStage(SyncStatus.PARSING.name());
         List<MarkdownBlock> newBlocks = markdownParser.parse(newMarkdown);
 
@@ -120,17 +140,38 @@ public class SyncEngine {
         if (!aiBatches.isEmpty()) {
             progress.onStage(SyncStatus.AI_GENERATING.name());
             AiUsage totalUsage = AiUsage.empty();
-            long totalElapsedMillis = 0L;
-            for (MindMapPromptService.AiPromptBatch batch : aiBatches) {
-                AiJsonResult<AiOperationResponse> result =
-                        aiGateway.completeJsonForResult(batch.request(), AiOperationResponse.class);
+            long aiStarted = System.nanoTime();
+            Deque<MindMapPromptService.AiPromptBatch> pending = new ArrayDeque<>(aiBatches);
+            while (!pending.isEmpty()) {
+                MindMapPromptService.AiPromptBatch batch = pending.removeFirst();
+                AiJsonResult<AiOperationResponse> result;
+                try {
+                    result = aiGateway.completeJsonForResult(batch.request(), AiOperationResponse.class);
+                } catch (AiGatewayException error) {
+                    if (!Set.of("AI_OUTPUT_TRUNCATED", "AI_JSON_PARSE_FAILED").contains(error.getCode())) {
+                        throw error;
+                    }
+                    List<MindMapPromptService.AiPromptBatch> recovery = promptService.recoveryBatches(batch);
+                    if (recovery.isEmpty()) {
+                        throw new AiGatewayException(error.getCode(),
+                                "模型在自动分批和调整输出额度后仍未返回完整有效的导图数据，请重试或更换模型。原导图已保留。",
+                                error);
+                    }
+                    log.info("导图 AI 自动恢复 code={} blocks={} outputTokens={} nextBatches={} nextOutputTokens={}",
+                            error.getCode(), batch.context().allNewParagraphBlocks().size(),
+                            batch.request().maxOutputTokens(), recovery.size(), recovery.getFirst().request().maxOutputTokens());
+                    // 失败批次不转换/发布；按原顺序处理拆分后的批次，避免重复操作。
+                    for (int i = recovery.size() - 1; i >= 0; i--) {
+                        pending.addFirst(recovery.get(i));
+                    }
+                    continue;
+                }
                 totalUsage = totalUsage.plus(result.usage());
-                totalElapsedMillis += result.elapsedMillis();
                 aiOperations.addAll(aiOperationConverter.convert(
                         result.value(), batch.context(), idGenerator));
             }
             aiMeta = new AiCallMeta(aiGateway.provider(), aiGateway.model(),
-                    totalElapsedMillis, totalUsage);
+                    (System.nanoTime() - aiStarted) / 1_000_000L, totalUsage);
         }
 
         progress.onStage(SyncStatus.VALIDATING.name());

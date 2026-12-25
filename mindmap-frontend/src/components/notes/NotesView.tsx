@@ -43,12 +43,16 @@ export function NotesView({
   const [draftTitle, setDraftTitle] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
   const [actionError, setActionError] = useState('')
+  const [search, setSearch] = useState('')
+  const [sort, setSort] = useState('updated')
   const [pdfDialogOpen, setPdfDialogOpen] = useState(false)
   // 多选：只存 id，渲染时再和最新列表求交集，避免刷新后残留已删的 id
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [batchBusy, setBatchBusy] = useState(false)
   const renameInputRef = useRef<HTMLInputElement>(null)
+  const visibleDocuments = documents.filter((document) => `${document.title} ${document.contentPreview}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
+    .sort((a, b) => sort === 'title' ? a.title.localeCompare(b.title, 'zh-CN') : Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
 
   const selectedDocuments = documents.filter((document) => selectedIds.has(document.id))
   const selectedCount = selectedDocuments.length
@@ -151,8 +155,9 @@ export function NotesView({
     <section className="page-view notes-page">
       <div className="page-title-row">
         <div>
+          <span className="section-kicker">我的学习资料</span>
           <h2>笔记记录</h2>
-          <p>这里可以看到之前新建并保存过的所有笔记。</p>
+          <p>收藏每一次理解，从这里继续你的学习。</p>
         </div>
         <div className="notes-title-actions">
           <button
@@ -168,6 +173,11 @@ export function NotesView({
           <button type="button" className="primary" onClick={onCreateDocument}>新建笔记</button>
         </div>
       </div>
+      <div className="notes-toolbar">
+        <label className="notes-search"><span aria-hidden="true">⌕</span><input type="search" aria-label="搜索笔记" placeholder="搜索标题或笔记内容…" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+        <span className="notes-total">{visibleDocuments.length} 篇笔记</span>
+        <select aria-label="笔记排序" value={sort} onChange={(event) => setSort(event.target.value)}><option value="updated">最近更新</option><option value="title">按标题排序</option></select>
+      </div>
 
       {loading && <div className="empty-page">正在加载笔记列表...</div>}
       {error && <div className="empty-page error-text">{error}</div>}
@@ -178,9 +188,10 @@ export function NotesView({
           <button className="primary" onClick={onCreateDocument}>立即新建</button>
         </div>
       )}
+      {!loading && !error && documents.length > 0 && visibleDocuments.length === 0 && <div className="empty-page"><p>没有找到匹配的笔记，试试其他关键词。</p><button onClick={() => setSearch('')}>清除搜索</button></div>}
 
       <div className="notes-grid">
-        {documents.map((document, index) => {
+        {visibleDocuments.map((document, index) => {
           const menuOpen = menuOpenId === document.id
           const renaming = renamingId === document.id
           const busy = busyId === document.id
@@ -193,6 +204,15 @@ export function NotesView({
                 currentDocumentId === document.id ? 'active' : '',
                 selected ? 'is-selected' : ''
               ].filter(Boolean).join(' ')}
+              tabIndex={renaming ? -1 : 0}
+              aria-label={`打开笔记：${document.title}`}
+              onKeyDown={(event) => {
+                if (event.target === event.currentTarget && !renaming && (event.key === 'Enter' || event.key === ' ')) {
+                  event.preventDefault()
+                  onOpenDocument(document.id)
+                }
+                if (event.key === 'Escape') setMenuOpenId(null)
+              }}
               onClick={() => { if (!renaming) onOpenDocument(document.id) }}
             >
               <div className="note-card-header">
@@ -212,20 +232,17 @@ export function NotesView({
                     <input
                       ref={renameInputRef}
                       className="note-card-title-input"
+                      aria-label="重命名笔记"
                       value={draftTitle}
                       maxLength={255}
+                      disabled={busy}
                       onClick={(event) => event.stopPropagation()}
                       onChange={(event) => setDraftTitle(event.target.value)}
                       onKeyDown={(event) => {
                         event.stopPropagation()
+                        if (event.nativeEvent.isComposing) return
                         if (event.key === 'Enter') void submitRename(document.id)
                         if (event.key === 'Escape') cancelRename()
-                      }}
-                      onBlur={() => {
-                        // 点击“保存”按钮会先触发 blur，用微任务让按钮 onClick 先执行
-                        window.setTimeout(() => {
-                          if (renamingId === document.id && busyId !== document.id) cancelRename()
-                        }, 150)
                       }}
                     />
                   ) : (
@@ -239,6 +256,7 @@ export function NotesView({
                     className="kebab-trigger"
                     title="更多操作"
                     aria-label="更多操作"
+                    aria-expanded={menuOpen}
                     disabled={busy}
                     onClick={(event) => {
                       event.stopPropagation()
@@ -283,7 +301,7 @@ export function NotesView({
       {pdfDialogOpen && (
         <PdfImportDialog
           onClose={() => setPdfDialogOpen(false)}
-          onAccepted={(documentId) => void handlePdfAccepted(documentId)}
+          onAccepted={handlePdfAccepted}
         />
       )}
 

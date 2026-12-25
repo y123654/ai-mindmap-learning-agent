@@ -86,6 +86,12 @@ public class AgentPlanner {
             """;
 
     private final AiGateway aiGateway;
+    private com.example.aimindmap.modelsettings.ModelRoutingService modelRouting;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setModelRouting(com.example.aimindmap.modelsettings.ModelRoutingService routing) { this.modelRouting = routing; }
+    public Outcome planForUser(Long userId, String message, long budget) {
+        return modelRouting == null ? plan(message, budget) : new AgentPlanner(modelRouting.gateway(userId, aiGateway, "agent_plan")).plan(message, budget);
+    }
 
     public AgentPlanner(AiGateway aiGateway) {
         this.aiGateway = aiGateway;

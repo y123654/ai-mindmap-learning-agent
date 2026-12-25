@@ -351,7 +351,7 @@ public class SyncJobService {
         SyncEngine.SyncPreview preview;
         try {
             MindMapGraph currentGraph = graphJsonCodec.read(load.graphJson());
-            preview = syncEngine.prepare(load.title(), load.content(), load.oldBlocks(), currentGraph,
+            preview = syncEngine.prepareForUser(load.userId(), load.title(), load.content(), load.oldBlocks(), currentGraph,
                     stage -> {
                         self.updateStage(jobId, stage);
                         broadcaster.publish(jobId, "status",
