@@ -15,13 +15,13 @@
 - **个人模型设置**：每个账号可配置一个 OpenAI 兼容聊天模型，测试连接、保存加密密钥，并查看模型用量。
 - **工程支持**：用户数据隔离、JWT/JWE、Flyway 迁移、乐观锁、MQ＋Outbox、SSE、限流与 Prometheus 指标。
 
-以下为历史演示截图，当前页面已调整为浅色绿色主题，实际界面以运行版本为准。
+以下截图于 **2026-12-25 使用 ego 浏览器从本地运行的当前版本实拍**，展示验收账号的演示笔记与实际调用记录。点击图片可查看大图。
 
-![笔记记录演示](docs/ui-shots/after/notes.png)
+![当前版本的笔记记录页面](docs/ui-shots/2026-12-25/notes.png)
 
 | 学习助手演示 | 题目演示 |
 | --- | --- |
-| ![学习助手](docs/ui-shots/after/ai.png) | ![题目](docs/ui-shots/after/questions.png) |
+| ![当前版本学习助手及已保存的对话](docs/ui-shots/2026-12-25/ai.png) | ![当前版本题目记录与答案解析](docs/ui-shots/2026-12-25/questions.png) |
 
 ## 两种导图怎么选
 
@@ -42,6 +42,17 @@ HTML 导出内嵌客户端，文字导图可离线缩放与折叠；外部图片
 
 生成练习题会另外调用模型，当前仍基于后端可编辑导图的节点。只有 Markmap 预览时，需要先生成可编辑导图，才能按节点出题。详见：[思维导图双模式](docs/思维导图双模式.md)。
 
+| 可编辑导图 · React Flow＋ELK | Markmap · 当前笔记结构 |
+| --- | --- |
+| ![可编辑导图的章节展开与自动布局](docs/ui-shots/2026-12-25/mindmap-flow.png) | ![Markmap 本地导图与零 Token 提示](docs/ui-shots/2026-12-25/mindmap-markmap.png) |
+
+<details>
+<summary>查看生成方式选择界面</summary>
+
+![两种导图模式的速度、编辑能力与用量说明](docs/ui-shots/2026-12-25/mindmap-modes.png)
+
+</details>
+
 ## 个人模型与用量
 
 登录后进入「设置 → 模型设置」，填写服务名称、协议、API 地址、模型名称和 API Key。连接测试成功后再保存；测试本身也会调用模型并消耗 Token。
@@ -55,6 +66,10 @@ HTML 导出内嵌客户端，文字导图可离线缩放与折叠；外部图片
 - Embedding 仍由系统统一配置，个人聊天模型设置不会替换向量模型或重建索引。
 
 部署时必须设置独立的 `MODEL_SETTINGS_ENCRYPTION_KEY` 才能保存个人密钥。详见：[个人模型设置与用量统计](docs/个人模型设置与用量统计.md)。
+
+| 个人模型设置 · 密钥脱敏 | 模型用量 · 实际调用记录 |
+| --- | --- |
+| ![个人模型协议、地址、名称与密钥设置](docs/ui-shots/2026-12-25/model-settings.png) | ![调用次数、输入输出 Token 和调用明细](docs/ui-shots/2026-12-25/model-usage.png) |
 
 ## 架构与可靠性
 
